@@ -20,8 +20,12 @@ from typing import Any, Optional, Dict
 class Config:
     """配置管理器"""
 
-    def __init__(self, config_file: Optional[str] = None):
+    def __init__(self, config_file: Optional[str] = None, *, project_mode: bool = False):
+        self.project_mode = project_mode
+        self._uses_project_config = False
         self.config_file = Path(config_file) if config_file else self._find_config_file()
+        if self._uses_project_config:
+            self._validate_project_config(self.config_file)
         self.data = self._load_config()
 
     def _find_config_file(self) -> Path:
@@ -30,21 +34,38 @@ class Config:
         if env_config := os.getenv("OPC_CONFIG"):
             return Path(env_config)
 
-        # 2. 当前目录
-        if (Path.cwd() / "config.json").exists():
-            return Path.cwd() / "config.json"
-
-        # 3. OPC_HOME 环境变量
+        # 2. OPC_HOME 环境变量
         if opc_home := os.getenv("OPC_HOME"):
             return Path(opc_home) / "config.json"
 
-        # 4. 用户主目录
+        # 3. 用户主目录
         home_config = Path.home() / ".opc-team" / "config.json"
         if home_config.exists():
             return home_config
 
-        # 5. 默认：当前目录（将创建）
-        return Path.cwd() / "config.json"
+        # 4. 当前目录只在显式项目模式下参与
+        project_config = Path.cwd() / "config.json"
+        if self.project_mode and project_config.exists():
+            self._uses_project_config = True
+            return project_config
+
+        # 5. 默认写入用户配置目录
+        return home_config
+
+    def _validate_project_config(self, path: Path) -> None:
+        """拒绝把任意 cwd JSON 误认成 OPC 项目配置。"""
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError(f"项目配置不是可读取的合法 JSON: {path}") from exc
+        version = payload.get("version") if isinstance(payload, dict) else None
+        if (
+            not isinstance(version, str)
+            or version.split(".", 1)[0] != "4"
+            or not isinstance(payload.get("paths"), dict)
+            or not isinstance(payload.get("storage"), dict)
+        ):
+            raise ValueError(f"项目配置不符合 OPC v4 schema: {path}")
 
     def _load_config(self) -> Dict:
         """加载配置文件"""
