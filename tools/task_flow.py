@@ -17,7 +17,7 @@ import argparse
 from config import get_config
 from runtime import (
     emit_json, emit_error, require_writable,
-    generate_task_id, log_operation, operation_lock
+    generate_task_id, log_operation, operation_lock, validate_id
 )
 from storage import get_storage
 
@@ -121,6 +121,7 @@ def create_task(title: str, ceo_input: str) -> str:
 
 def assess_task(task_id: str, level: str, reason: str, agent_profile: str = None, actor: str = None):
     """任务定级"""
+    task_id = validate_id(task_id, "task-id")
     # 预设角色名只做默认兜底，--actor 显式传入时记录实际操作者。
     actor = (actor or "").strip() or "COO魏明远"
     config = get_config()
@@ -208,6 +209,7 @@ def assess_task(task_id: str, level: str, reason: str, agent_profile: str = None
 
 def transition_state(task_id: str, to_state: str, actor: str):
     """状态流转"""
+    task_id = validate_id(task_id, "task-id")
     config = get_config()
     backend = config.get("storage.backend", "file")
     storage = get_storage("tasks", {"backend": backend, "base_dir": config.get_path("tasks_dir")})
@@ -228,7 +230,8 @@ def transition_state(task_id: str, to_state: str, actor: str):
             emit_error(f"非法状态转换: {from_state} -> {to_state}。允许的目标状态: {allowed_list}")
             return
 
-        # L3 及以上任务完成前必须有决策履历
+        # L3 及以上任务完成前必须有决策履历，且履历不能是「全证伪 + 回填失败」
+        # 的死决策，否则门禁只拦「没写过决策」拦不住「决策已被推翻」。
         if to_state == TaskState.COMPLETED.value and task.get("level") in (TaskLevel.L3.value, TaskLevel.L4.value):
             decision_storage = get_storage("decisions", {
                 "backend": config.get("storage.backend", "file"),
@@ -237,6 +240,22 @@ def transition_state(task_id: str, to_state: str, actor: str):
             task_decisions = decision_storage.list(f"{task_id}_D*")
             if not task_decisions:
                 emit_error("L3 及以上任务必须创建决策履历才能完成")
+                return
+            has_live_decision = False
+            for key in task_decisions:
+                decision = decision_storage.load(key)
+                if not decision:
+                    continue
+                if decision.get("result") and decision["result"].get("outcome") == "失败":
+                    continue
+                assumptions = decision.get("assumptions") or []
+                falsified = [a for a in assumptions if a.get("status") == "证伪"]
+                if assumptions and len(falsified) == len(assumptions):
+                    continue
+                has_live_decision = True
+                break
+            if not has_live_decision:
+                emit_error("L3/L4 决策履历已全部证伪或回填失败，请重新决策后再完成任务")
                 return
 
         if not require_writable("状态流转"):
@@ -287,6 +306,7 @@ def transition_state(task_id: str, to_state: str, actor: str):
 
 def report_progress(task_id: str, message: str, progress: int, agent_id: str = None):
     """上报进度"""
+    task_id = validate_id(task_id, "task-id")
     if not 0 <= progress <= 100:
         emit_error("进度百分比必须在 0-100 之间")
 
@@ -302,6 +322,10 @@ def report_progress(task_id: str, message: str, progress: int, agent_id: str = N
 
         if task["state"] == TaskState.COMPLETED.value and progress < 100:
             emit_error("已完成任务不能回退到 100% 以下进度")
+            return
+
+        if task["state"] in (TaskState.CANCELLED.value, TaskState.ESCALATED.value):
+            emit_error(f"任务状态为 {task['state']}，不能上报进度")
             return
 
         if not require_writable("进度上报"):
@@ -335,6 +359,7 @@ def report_progress(task_id: str, message: str, progress: int, agent_id: str = N
 
 def get_status(task_id: str):
     """查询任务状态"""
+    task_id = validate_id(task_id, "task-id")
     config = get_config()
     backend = config.get("storage.backend", "file")
     storage = get_storage("tasks", {"backend": backend, "base_dir": config.get_path("tasks_dir")})
@@ -344,10 +369,16 @@ def get_status(task_id: str):
         emit_error(f"任务 {task_id} 不存在")
         return
 
-    # SLA 检查
-    created_at = datetime.fromisoformat(task["created_at"])
+    try:
+        created_at = datetime.fromisoformat(task["created_at"])
+    except (KeyError, TypeError, ValueError):
+        emit_error(f"任务 {task_id} 的 created_at 字段缺失或非法")
+        return
     elapsed = datetime.now() - created_at
-    level = TaskLevel(task["level"]) if task["level"] else None
+    try:
+        level = TaskLevel(task["level"]) if task["level"] else None
+    except ValueError:
+        level = None
     sla_limit = SLA_LIMITS.get(level) if level else None
     sla_status = "正常"
 
@@ -382,52 +413,70 @@ def check_sla(task_id: str):
     backend = config.get("storage.backend", "file")
     storage = get_storage("tasks", {"backend": backend, "base_dir": config.get_path("tasks_dir")})
 
-    task = storage.load(task_id)
-    if not task:
-        emit_error(f"任务 {task_id} 不存在")
-        return
-
-    if task["state"] in [*TERMINAL_STATES, TaskState.ESCALATED.value]:
-        emit_json(True, task_id=task_id, action="none", reason="terminal_or_escalated",
-                  state=task["state"], message=f"任务 {task_id} 状态为 {task['state']}，无需 SLA 检查")
-        return
-
-    created_at = datetime.fromisoformat(task["created_at"])
-    elapsed = datetime.now() - created_at
-    elapsed_minutes = int(elapsed.total_seconds() / 60)
-    level = TaskLevel(task["level"]) if task["level"] else None
-
-    if not level:
-        emit_json(True, task_id=task_id, action="none", reason="not_assessed",
-                  message=f"任务 {task_id} 未定级，无 SLA 限制")
-        return
-
-    sla_limit = SLA_LIMITS[level]
-
-    if elapsed > sla_limit * 2:
-        # 超期 2 倍，自动升级
-        if not require_writable("SLA 自动升级"):
+    with _task_write_lock(config, task_id):
+        task = storage.load(task_id)
+        if not task:
+            emit_error(f"任务 {task_id} 不存在")
             return
 
-        task["state"] = TaskState.ESCALATED.value
-        task["updated_at"] = datetime.now().isoformat()
-        task["actors"].append({
-            "actor": "System",
-            "action": "自动升级",
-            "reason": f"SLA 超期 {elapsed_minutes} 分钟",
-            "timestamp": datetime.now().isoformat()
-        })
-        storage.save(task_id, task)
-        log_operation("escalate", task_id, "task", {"reason": "SLA超期"})
+        if task["state"] in [*TERMINAL_STATES, TaskState.ESCALATED.value]:
+            emit_json(True, task_id=task_id, action="none", reason="terminal_or_escalated",
+                      state=task["state"], message=f"任务 {task_id} 状态为 {task['state']}，无需 SLA 检查")
+            return
 
-        emit_json(True, task_id=task_id, action="escalated", elapsed_minutes=elapsed_minutes,
-                  message=f"任务 {task_id} 因 SLA 超期已自动升级")
-        return
+        try:
+            created_at = datetime.fromisoformat(task["created_at"])
+        except (KeyError, TypeError, ValueError):
+            emit_error(f"任务 {task_id} 的 created_at 字段缺失或非法")
+            return
+        elapsed = datetime.now() - created_at
+        elapsed_minutes = int(elapsed.total_seconds() / 60)
+        try:
+            level = TaskLevel(task["level"]) if task["level"] else None
+        except ValueError:
+            level = None
 
-    sla_status = "超期" if elapsed > sla_limit else "正常"
-    emit_json(True, task_id=task_id, action="none", reason="within_escalation_threshold",
-              sla_status=sla_status, elapsed_minutes=elapsed_minutes,
-              message=f"任务 {task_id} SLA 状态：{sla_status}，未达自动升级阈值")
+        if not level:
+            emit_json(True, task_id=task_id, action="none", reason="not_assessed",
+                      message=f"任务 {task_id} 未定级，无 SLA 限制")
+            return
+
+        sla_limit = SLA_LIMITS[level]
+
+        if elapsed > sla_limit * 2:
+            # 超期 2 倍自动升级。升级和手动流转走同一张白名单：只有
+            # in_execution / blocked 这两个有 escalated 出边的状态才允许，
+            # created / assessed 等状态不会被绕过状态机强制升级。
+            current_state = task["state"]
+            allowed_targets = [s.value for s in STATE_TRANSITIONS.get(TaskState(current_state), [])]
+            if TaskState.ESCALATED.value not in allowed_targets:
+                emit_json(True, task_id=task_id, action="none", reason="escalation_not_allowed",
+                          state=current_state, elapsed_minutes=elapsed_minutes,
+                          message=f"任务 {task_id} 状态为 {current_state}，该状态不允许自动升级")
+                return
+
+            if not require_writable("SLA 自动升级"):
+                return
+
+            task["state"] = TaskState.ESCALATED.value
+            task["updated_at"] = datetime.now().isoformat()
+            task["actors"].append({
+                "actor": "System",
+                "action": "自动升级",
+                "reason": f"SLA 超期 {elapsed_minutes} 分钟",
+                "timestamp": datetime.now().isoformat()
+            })
+            storage.save(task_id, task)
+            log_operation("escalate", task_id, "task", {"reason": "SLA超期"})
+
+            emit_json(True, task_id=task_id, action="escalated", elapsed_minutes=elapsed_minutes,
+                      message=f"任务 {task_id} 因 SLA 超期已自动升级")
+            return
+
+        sla_status = "超期" if elapsed > sla_limit else "正常"
+        emit_json(True, task_id=task_id, action="none", reason="within_escalation_threshold",
+                  sla_status=sla_status, elapsed_minutes=elapsed_minutes,
+                  message=f"任务 {task_id} SLA 状态：{sla_status}，未达自动升级阈值")
 
 
 # ==================== CLI 入口 ====================

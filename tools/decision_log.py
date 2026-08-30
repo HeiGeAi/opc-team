@@ -10,7 +10,7 @@ decision_log.py - OPC Team 决策履历管理
 - 触发假设证伪重审
 """
 
-import re
+import argparse
 from datetime import datetime
 from typing import Optional, Dict, List, Tuple
 import argparse
@@ -18,23 +18,14 @@ import argparse
 from config import get_config
 from runtime import (
     emit_json, emit_error, require_writable,
-    generate_decision_id, log_operation
+    generate_decision_id, log_operation,
+    operation_lock, VALID_ID_PATTERN, validate_id
 )
 from storage import get_storage
 
 
-# ID 白名单：只允许字母、数字、下划线、连字符。
-# 路径分隔符（/）会让存储键落到错误位置导致数据丢失；
-# glob 元字符（* ? [ ]）会让按 ID 查找时跨界匹配。
-VALID_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
-
-
-def validate_id(value: Optional[str], field: str) -> str:
-    """校验 ID 输入，含非法字符直接报错退出。"""
-    value = (value or "").strip()
-    if not VALID_ID_PATTERN.match(value):
-        emit_error(f"{field} 含非法字符，只允许字母、数字、下划线、连字符: {value!r}")
-    return value
+# ID 白名单与 validate_id 已上移到 runtime 共享（task_flow / risk_score /
+# memory_sync / agent_ops 同一套规则）；这里保留同名导出兼容旧引用。
 
 
 def parse_assumptions(assumptions_str: str) -> List[Dict]:
@@ -97,6 +88,11 @@ def load_decision_by_id(
 
 # ==================== 核心功能 ====================
 
+def _decision_write_lock(config, storage_key: str):
+    """同一决策的读-改-写必须串行化，避免并发 CLI 更新互相覆盖。"""
+    return operation_lock(config.get_path("decisions_dir") / f".{storage_key}.lock")
+
+
 def create_decision(
     task_id: str,
     decision_id: Optional[str],
@@ -133,16 +129,16 @@ def create_decision(
     }
 
     # 使用 task_id_decision_id 作为存储键
-    storage_key = f"{task_id}_{decision_id}"
     config = get_config()
     backend = config.get("storage.backend", "file")
     storage = get_storage("decisions", {"backend": backend, "base_dir": config.get_path("decisions_dir")})
 
-    if storage.exists(storage_key) and not force:
-        emit_error(f"决策 {decision_id} 在任务 {task_id} 下已存在，如需覆盖请加 --force")
-        return
+    with _decision_write_lock(config, f"{task_id}_{decision_id}"):
+        if storage.exists(f"{task_id}_{decision_id}") and not force:
+            emit_error(f"决策 {decision_id} 在任务 {task_id} 下已存在，如需覆盖请加 --force")
+            return
 
-    storage.save(storage_key, decision)
+        storage.save(f"{task_id}_{decision_id}", decision)
 
     log_operation("create", decision_id, "decision", {"task_id": task_id, "title": title})
 
@@ -166,27 +162,33 @@ def update_assumption(
     backend = config.get("storage.backend", "file")
     storage = get_storage("decisions", {"backend": backend, "base_dir": config.get_path("decisions_dir")})
 
-    decision_key, decision = load_decision_by_id(storage, decision_id, task_id=task_id)
-
-    if not decision:
+    # 先定位决策键，再在键级写锁内重读并更新，避免并发丢更新。
+    decision_key, _ = load_decision_by_id(storage, decision_id, task_id=task_id)
+    if not decision_key:
         emit_error(f"决策 {decision_id} 不存在")
         return
 
-    # 查找假设
-    assumption = next((a for a in decision["assumptions"] if a["id"] == assumption_id), None)
-    if not assumption:
-        emit_error(f"假设 {assumption_id} 不存在")
-        return
+    with _decision_write_lock(config, decision_key):
+        _, decision = load_decision_by_id(storage, decision_id, task_id=task_id)
+        if not decision:
+            emit_error(f"决策 {decision_id} 不存在")
+            return
 
-    if not require_writable("更新假设"):
-        return
+        # 查找假设
+        assumption = next((a for a in decision["assumptions"] if a["id"] == assumption_id), None)
+        if not assumption:
+            emit_error(f"假设 {assumption_id} 不存在")
+            return
 
-    assumption["status"] = status
-    assumption["actual"] = actual
-    assumption["verified_at"] = datetime.now().isoformat()
+        if not require_writable("更新假设"):
+            return
 
-    decision["updated_at"] = datetime.now().isoformat()
-    storage.save(decision_key, decision)
+        assumption["status"] = status
+        assumption["actual"] = actual
+        assumption["verified_at"] = datetime.now().isoformat()
+
+        decision["updated_at"] = datetime.now().isoformat()
+        storage.save(decision_key, decision)
 
     log_operation("update_assumption", decision_id, "decision", {
         "assumption_id": assumption_id,
@@ -224,25 +226,30 @@ def backfill_result(
     backend = config.get("storage.backend", "file")
     storage = get_storage("decisions", {"backend": backend, "base_dir": config.get_path("decisions_dir")})
 
-    decision_key, decision = load_decision_by_id(storage, decision_id, task_id=task_id)
-
-    if not decision:
+    decision_key, _ = load_decision_by_id(storage, decision_id, task_id=task_id)
+    if not decision_key:
         emit_error(f"决策 {decision_id} 不存在")
         return
 
-    if not require_writable("回填结果"):
-        return
+    with _decision_write_lock(config, decision_key):
+        _, decision = load_decision_by_id(storage, decision_id, task_id=task_id)
+        if not decision:
+            emit_error(f"决策 {decision_id} 不存在")
+            return
 
-    decision["result"] = {
-        "outcome": result,
-        "metrics": metrics,
-        "lessons": lessons,
-        "backfilled_at": datetime.now().isoformat()
-    }
-    decision["backfilled_at"] = datetime.now().isoformat()
-    decision["updated_at"] = datetime.now().isoformat()
+        if not require_writable("回填结果"):
+            return
 
-    storage.save(decision_key, decision)
+        decision["result"] = {
+            "outcome": result,
+            "metrics": metrics,
+            "lessons": lessons,
+            "backfilled_at": datetime.now().isoformat()
+        }
+        decision["backfilled_at"] = datetime.now().isoformat()
+        decision["updated_at"] = datetime.now().isoformat()
+
+        storage.save(decision_key, decision)
     log_operation("backfill", decision_id, "decision", {"result": result})
 
     emit_json(True, decision_id=decision_id, message=f"决策 #{decision_id} 结果已回填")
@@ -284,7 +291,7 @@ def list_decisions(task_id: Optional[str] = None):
         if decision:
             decisions.append(decision)
 
-    decisions.sort(key=lambda d: d["created_at"], reverse=True)
+    decisions.sort(key=lambda d: d.get("created_at") or "", reverse=True)
 
     emit_json(True, count=len(decisions), decisions=decisions)
 

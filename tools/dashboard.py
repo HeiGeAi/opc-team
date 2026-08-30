@@ -120,7 +120,7 @@ def _recent_events(limit: int = 14) -> List[Dict]:
         except OSError:
             continue
 
-    events.sort(key=lambda item: item.get("timestamp", ""), reverse=True)
+    events.sort(key=lambda item: item.get("timestamp") or "", reverse=True)
     return events[:limit]
 
 
@@ -133,7 +133,7 @@ def build_summary() -> Dict:
     assignments = list_assignments()
     orchestration = build_orchestration_snapshot(tasks)
 
-    tasks.sort(key=lambda item: item.get("updated_at", item.get("created_at", "")), reverse=True)
+    tasks.sort(key=lambda item: item.get("updated_at") or item.get("created_at") or "", reverse=True)
     task_map = {task["task_id"]: task for task in tasks if task.get("task_id")}
     assignment_map = {assignment["assignment_id"]: assignment for assignment in assignments}
 
@@ -357,7 +357,35 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(content)
 
+    def _check_request_origin(self) -> bool:
+        """校验 Host 与 Origin，挡住跨站简单请求和 DNS rebinding。
+
+        dashboard 无认证，写接口若不校验来源，用户浏览器里的恶意网页
+        可以用 text/plain 简单请求（无 preflight）驱动本机看板改状态。
+        """
+        host = (self.headers.get("Host") or "").split(":")[0]
+        allowed_hosts = {"127.0.0.1", "localhost", "::1"}
+        bound_host = (self.server.server_address[0] if hasattr(self.server, "server_address") else "") or ""
+        if bound_host:
+            allowed_hosts.add(bound_host)
+        if host not in allowed_hosts:
+            self._send_json({"success": False, "error": "forbidden host"}, status=403)
+            return False
+
+        origin = self.headers.get("Origin")
+        if origin:
+            parsed = urlparse(origin)
+            if parsed.hostname not in allowed_hosts:
+                self._send_json({"success": False, "error": "forbidden origin"}, status=403)
+                return False
+        return True
+
     def _read_json(self) -> Dict:
+        content_type = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if content_type and content_type != "application/json":
+            self._send_json({"success": False, "error": "content-type must be application/json"}, status=415)
+            raise ValueError("bad content-type")
+
         length = int(self.headers.get("Content-Length", "0") or 0)
         raw = self.rfile.read(length) if length > 0 else b"{}"
         if not raw:
@@ -375,6 +403,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         path = parsed.path
+
+        if path.startswith("/api/") and not self._check_request_origin():
+            return
 
         if path == "/api/summary":
             self._send_json(build_summary())
@@ -396,6 +427,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self._send_file(candidate)
 
     def do_POST(self):
+        if not self._check_request_origin():
+            return
+
         parsed = urlparse(self.path)
         path = parsed.path
         parts = [part for part in path.split("/") if part]
@@ -405,6 +439,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
         except ValueError:
             return
 
+        try:
+            self._route_post(path, parts, payload)
+        except ValueError:
+            self._send_json({"success": False, "error": "invalid parameter"}, status=400)
+
+    def _route_post(self, path: str, parts: list, payload: Dict):
         if path == "/api/dispatch":
             result, error = _safe_call(
                 dispatch_assignment,

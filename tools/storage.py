@@ -70,14 +70,37 @@ class FileStorage(Storage):
         self.auto_backup = auto_backup
 
     def _get_file_path(self, key: str) -> Path:
-        """获取文件路径"""
-        # 支持子目录：tasks/T001 -> tasks/T001.json
+        """获取文件路径。
+
+        key 只允许「id」或「子目录/id」两种形状，段内不得含路径穿越成分；
+        解析出的最终路径必须仍落在 base_dir 内，否则直接拒绝，
+        防止 task-id 之类的外部输入把读改写引到数据目录之外。
+        """
         if "/" in key:
             parts = key.split("/")
-            subdir = self.base_dir / parts[0]
-            subdir.mkdir(parents=True, exist_ok=True)
-            return subdir / f"{parts[1]}.json"
-        return self.base_dir / f"{key}.json"
+            if len(parts) != 2 or not all(parts):
+                raise ValueError(f"非法存储键: {key!r}")
+            subdir, name = parts
+        else:
+            subdir, name = None, key
+
+        from runtime import VALID_ID_PATTERN  # 延迟导入避免循环依赖
+        for segment in filter(None, (subdir, name)):
+            if not VALID_ID_PATTERN.match(segment):
+                raise ValueError(f"非法存储键成分: {segment!r}（只允许字母、数字、下划线、连字符）")
+
+        if subdir:
+            target = self.base_dir / subdir / f"{name}.json"
+        else:
+            target = self.base_dir / f"{name}.json"
+
+        # 目录级 containment 检查（只 resolve 父目录，不跟随文件位上的
+        # symlink：保存走 os.replace，会整体替换掉预置 symlink，不会写穿）。
+        base = self.base_dir.resolve()
+        resolved_parent = target.parent.resolve()
+        if base != resolved_parent and base not in resolved_parent.parents:
+            raise ValueError(f"存储键越界: {key!r} 解析到 {target}")
+        return target
 
     def _lock_file(self, file_obj):
         """文件锁（跨平台）"""
@@ -112,38 +135,78 @@ class FileStorage(Storage):
             return pattern[:-5]
         return pattern
 
-    def save(self, key: str, data: Dict) -> None:
-        """保存数据"""
-        file_path = self._get_file_path(key)
+    def _lock_sidecar(self, file_path: Path):
+        """对独立锁文件加锁，串行化对同一目标路径的读写。
 
-        # 备份旧文件
+        锁加在 sidecar 文件而不是数据文件本身，这样保存改用「临时文件 +
+        rename」原子替换后，并发读写方依然锁的是同一个 inode。
+        """
+        if not self.use_lock:
+            return None
+        lock_path = Path(str(file_path) + ".lock")
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        f = open(lock_path, "a+", encoding="utf-8")
+        if HAS_FCNTL:
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+        elif HAS_FILELOCK:
+            import filelock
+            lock = filelock.FileLock(str(lock_path) + ".filelock")
+            lock.acquire()
+            setattr(f, "_opc_lock", lock)
+        return f
+
+    def _unlock_sidecar(self, f):
+        if f is None:
+            return
+        if HAS_FCNTL:
+            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+        elif HAS_FILELOCK:
+            lock = getattr(f, "_opc_lock", None)
+            if lock is not None:
+                lock.release()
+                delattr(f, "_opc_lock")
+        f.close()
+
+    def save(self, key: str, data: Dict) -> None:
+        """保存数据（原子替换写入）。
+
+        写入走「同目录临时文件 + fsync + os.replace」：进程中途被杀不会留下
+        半截 JSON，序列化失败也不会破坏旧文件；replace 只替换目录项本身，
+        不会跟随预置 symlink 改写目标文件。
+        """
+        import json as _json
+
+        file_path = self._get_file_path(key)
+        payload = _json.dumps(data, ensure_ascii=False, indent=2)
+
+        # 备份旧文件（先复制再原子替换，避免 rename 让并发读者拿到空窗）
         if self.auto_backup and file_path.exists():
             backup_path = file_path.with_suffix(f".{datetime.now().strftime('%Y%m%d%H%M%S')}.bak")
-            file_path.rename(backup_path)
+            backup_path.write_bytes(file_path.read_bytes())
 
-        # 先加锁再覆盖，避免并发 open(..., "w") 提前截断导致文件损坏。
-        mode = "r+" if file_path.exists() else "w+"
-        with open(file_path, mode, encoding="utf-8") as f:
-            self._lock_file(f)
-            try:
-                f.seek(0)
-                json.dump(data, f, ensure_ascii=False, indent=2)
-                f.truncate()
-            finally:
-                self._unlock_file(f)
+        lock = self._lock_sidecar(file_path)
+        try:
+            from runtime import atomic_write_text
+            atomic_write_text(file_path, payload + "\n")
+        finally:
+            self._unlock_sidecar(lock)
 
     def load(self, key: str) -> Optional[Dict]:
         """加载数据"""
-        file_path = self._get_file_path(key)
+        try:
+            file_path = self._get_file_path(key)
+        except ValueError:
+            return None
+
         if not file_path.exists():
             return None
 
-        with open(file_path, "r", encoding="utf-8") as f:
-            self._lock_file(f)
-            try:
+        lock = self._lock_sidecar(file_path)
+        try:
+            with open(file_path, "r", encoding="utf-8") as f:
                 return json.load(f)
-            finally:
-                self._unlock_file(f)
+        finally:
+            self._unlock_sidecar(lock)
 
     def list(self, pattern: str = "*") -> List[str]:
         """列出所有键"""
@@ -245,6 +308,16 @@ class SQLiteStorage(Storage):
             return json.loads(row[0])
         return None
 
+    @staticmethod
+    def _glob_to_like(pattern: str) -> str:
+        """把通配符模式转成 LIKE 模式，转义 LIKE 自身的 % _ 和转义符。
+
+        不转义的话，用户可控 ID 里的 _ 和 % 会被当成通配符，
+        造成跨任务/跨实体的错误匹配（文件后端的 glob 没有这个问题）。
+        """
+        escaped = pattern.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        return escaped.replace("*", "%")
+
     def list(self, pattern: str = "*") -> List[str]:
         """列出所有键"""
         import sqlite3
@@ -255,8 +328,11 @@ class SQLiteStorage(Storage):
             scoped_pattern = self._scoped("%") if self.namespace else "%"
             cursor.execute("SELECT key FROM opc_data WHERE key LIKE ?", (scoped_pattern,))
         else:
-            sql_pattern = self._scoped(pattern.replace("*", "%")) if self.namespace else pattern.replace("*", "%")
-            cursor.execute("SELECT key FROM opc_data WHERE key LIKE ?", (sql_pattern,))
+            sql_pattern = self._scoped(self._glob_to_like(pattern)) if self.namespace else self._glob_to_like(pattern)
+            cursor.execute(
+                "SELECT key FROM opc_data WHERE key LIKE ? ESCAPE '\\'",
+                (sql_pattern,)
+            )
 
         keys = [self._unscoped(row[0]) for row in cursor.fetchall()]
         conn.close()
@@ -319,9 +395,18 @@ class StorageFactory:
 _storage_instances: Dict[str, Storage] = {}
 
 
+def _storage_cache_key(storage_type: str, config: Optional[Dict]) -> str:
+    """单例缓存键。同一 storage_type 以不同 base_dir/db_path 调用时必须拿到
+    不同实例，否则先后切换工作区的调用会静默读写旧位置。"""
+    if not config:
+        return storage_type
+    return f"{storage_type}::{sorted((k, str(v)) for k, v in config.items())}"
+
+
 def get_storage(storage_type: str, config: Optional[Dict] = None) -> Storage:
     """获取存储实例（单例模式）"""
-    if storage_type not in _storage_instances:
+    cache_key = _storage_cache_key(storage_type, config)
+    if cache_key not in _storage_instances:
         if config is None:
             # 使用默认配置
             from config import Config
@@ -332,14 +417,14 @@ def get_storage(storage_type: str, config: Optional[Dict] = None) -> Storage:
                 base_dir = cfg.get_path("data_dir")
                 use_lock = cfg.get("storage.file_lock", True)
                 auto_backup = cfg.get("storage.auto_backup", False)
-                _storage_instances[storage_type] = FileStorage(base_dir / storage_type, use_lock, auto_backup)
+                _storage_instances[cache_key] = FileStorage(base_dir / storage_type, use_lock, auto_backup)
             elif backend == "sqlite":
                 db_path = cfg.get_path("data_dir") / "opc.db"
-                _storage_instances[storage_type] = SQLiteStorage(db_path, namespace=storage_type)
+                _storage_instances[cache_key] = SQLiteStorage(db_path, namespace=storage_type)
         else:
-            _storage_instances[storage_type] = StorageFactory.create(**config)
+            _storage_instances[cache_key] = StorageFactory.create(**config)
 
-    return _storage_instances[storage_type]
+    return _storage_instances[cache_key]
 
 
 def reset_storage_cache() -> None:

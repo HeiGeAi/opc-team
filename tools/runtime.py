@@ -11,6 +11,9 @@ runtime.py - OPC Team 统一运行时
 """
 
 import json
+import os
+import re
+import tempfile
 import threading
 from contextlib import contextmanager
 from datetime import datetime
@@ -18,6 +21,43 @@ from pathlib import Path
 from typing import Dict
 
 from config import get_config
+
+# ID 白名单：只允许字母、数字、下划线、连字符。
+# 路径分隔符（/）和 .. 会让存储键落到数据目录之外；glob 元字符（* ? [ ]）
+# 会让按 ID 查找时跨界匹配。decision_log 原有的校验推广到所有工具共用。
+VALID_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
+
+
+def validate_id(value: str, field: str) -> str:
+    """校验 ID 输入，含非法字符直接报错退出。"""
+    value = (value or "").strip()
+    if not VALID_ID_PATTERN.match(value):
+        emit_error(f"{field} 含非法字符，只允许字母、数字、下划线、连字符: {value!r}")
+    return value
+
+
+def atomic_write_text(path: Path, content: str, mode: int = 0o644) -> None:
+    """原子写文本文件：同目录临时文件 + fsync + os.replace。
+
+    进程在任何时刻被杀，目标路径要么是旧内容要么是新内容，不会出现半截文件；
+    os.replace 直接替换目标目录项，不会跟随已存在的 symlink 写入目标文件。
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp_path, mode)
+        os.replace(tmp_path, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
 
 # In-process serialisation. fcntl.flock() guards cross-process access but its
 # behaviour for separate file descriptors held by threads in the same process
@@ -150,16 +190,46 @@ def reserve_id(prefix: str, counter_type: str) -> str:
             try:
                 f.seek(0)
                 raw = f.read().strip()
-                current = int(raw) if raw else 0
+                try:
+                    current = int(raw) if raw else 0
+                except ValueError:
+                    # 计数器文件损坏（历史非原子写残留半截内容）：从 0 重建前
+                    # 先扫描已有实体取最大序号，避免 ID 回退重号覆盖旧记录。
+                    current = _recover_counter_value(counter_type)
                 next_id = current + 1
-                f.seek(0)
-                f.truncate()
-                f.write(str(next_id))
-                f.flush()
             finally:
                 unlock_file(f)
+        # 计数器落盘走原子替换，避免 truncate 后崩溃留下空/半截文件。
+        atomic_write_text(counter_file, str(next_id))
 
     return f"{prefix}{next_id:03d}"
+
+
+def _recover_counter_value(counter_type: str) -> int:
+    """按计数器类型扫描对应目录里的现有 ID，返回已用的最大序号。"""
+    config = get_config()
+    dir_key = {
+        "tasks": "tasks_dir",
+        "decisions": "decisions_dir",
+        "risks": "risks_dir",
+        "assignments": "assignments_dir",
+    }.get(counter_type)
+    prefix = {"tasks": "T", "decisions": "D", "risks": "R", "assignments": "A"}.get(counter_type, "")
+    if not dir_key:
+        return 0
+    try:
+        target_dir = config.get_path(dir_key)
+    except ValueError:
+        return 0
+    if not target_dir.exists():
+        return 0
+
+    max_seq = 0
+    for path in target_dir.rglob("*.json"):
+        match = re.match(rf"^{prefix}(\d+)$", path.stem)
+        if match:
+            max_seq = max(max_seq, int(match.group(1)))
+    return max_seq
 
 
 def generate_task_id() -> str:

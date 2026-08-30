@@ -16,7 +16,7 @@ import argparse
 from config import get_config
 from runtime import (
     emit_json, emit_error, require_writable,
-    generate_risk_id, log_operation
+    generate_risk_id, log_operation, operation_lock, validate_id
 )
 from storage import get_storage
 
@@ -70,6 +70,7 @@ def assess_risk(
     mitigation: Optional[str] = None
 ):
     """评估风险"""
+    task_id = validate_id(task_id, "task-id")
     if not (1 <= probability <= 5 and 1 <= impact <= 5):
         emit_error("概率和影响必须在 1-5 之间")
         return
@@ -133,6 +134,7 @@ def update_risk(
     actual_impact: Optional[int] = None
 ):
     """更新风险状态"""
+    risk_id = validate_id(risk_id, "risk-id")
     if actual_impact is not None and not 1 <= actual_impact <= 5:
         emit_error("实际影响必须在 1-5 之间")
 
@@ -140,21 +142,27 @@ def update_risk(
     backend = config.get("storage.backend", "file")
     storage = get_storage("risks", {"backend": backend, "base_dir": config.get_path("risks_dir")})
 
-    risk_key, risk = load_risk_by_id(storage, risk_id)
-
-    if not risk:
+    # 先定位风险键，再在键级写锁内重读并更新，避免并发丢更新。
+    risk_key, _ = load_risk_by_id(storage, risk_id)
+    if not risk_key:
         emit_error(f"风险 {risk_id} 不存在")
         return
 
-    if not require_writable("更新风险"):
-        return
+    with operation_lock(config.get_path("risks_dir") / f".{risk_key}.lock"):
+        _, risk = load_risk_by_id(storage, risk_id)
+        if not risk:
+            emit_error(f"风险 {risk_id} 不存在")
+            return
 
-    risk["status"] = status
-    if actual_impact is not None:
-        risk["actual_impact"] = actual_impact
-    risk["updated_at"] = datetime.now().isoformat()
+        if not require_writable("更新风险"):
+            return
 
-    storage.save(risk_key, risk)
+        risk["status"] = status
+        if actual_impact is not None:
+            risk["actual_impact"] = actual_impact
+        risk["updated_at"] = datetime.now().isoformat()
+
+        storage.save(risk_key, risk)
     log_operation("update", risk_id, "risk", {"status": status, "actual_impact": actual_impact})
 
     result_data = {
@@ -176,6 +184,7 @@ def update_risk(
 
 def list_risks(task_id: str, min_level: Optional[int] = None):
     """列出任务的所有风险"""
+    task_id = validate_id(task_id, "task-id")
     config = get_config()
     backend = config.get("storage.backend", "file")
     storage = get_storage("risks", {"backend": backend, "base_dir": config.get_path("risks_dir")})
@@ -185,7 +194,9 @@ def list_risks(task_id: str, min_level: Optional[int] = None):
     risks = []
     for key in all_keys:
         risk = storage.load(key)
-        if risk and (min_level is None or risk["level"] >= min_level):
+        if not risk or not isinstance(risk.get("level"), int):
+            continue
+        if min_level is None or risk["level"] >= min_level:
             risks.append({
                 "risk_id": risk["risk_id"],
                 "name": risk["name"],
@@ -203,6 +214,7 @@ def list_risks(task_id: str, min_level: Optional[int] = None):
 
 def get_risk(risk_id: str):
     """获取风险详情"""
+    risk_id = validate_id(risk_id, "risk-id")
     config = get_config()
     backend = config.get("storage.backend", "file")
     storage = get_storage("risks", {"backend": backend, "base_dir": config.get_path("risks_dir")})
@@ -233,7 +245,7 @@ def main():
     # update 命令
     update_parser = subparsers.add_parser("update", help="更新风险状态")
     update_parser.add_argument("--risk-id", required=True, help="风险ID")
-    update_parser.add_argument("--status", required=True, help="状态")
+    update_parser.add_argument("--status", required=True, choices=["未发生", "已发生", "已缓解"], help="状态")
     update_parser.add_argument("--actual-impact", type=int, help="实际影响 (1-5)")
 
     # list 命令

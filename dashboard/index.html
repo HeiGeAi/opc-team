@@ -372,6 +372,7 @@
 
     .catalog-cta {
       border: none;
+      width: auto;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -2698,6 +2699,7 @@
     const STATE_CLASSES = new Set(["idle", "running", "waiting", "blocked", "completed", "offline", "queued", "done", "canceled"]);
     let refreshTimer = null;
     let pauseRefresh = false;
+    let menuResumeTimer = null;
 
     const noticeEl = document.getElementById("notice");
     const modelCatalogModalEl = document.getElementById("modelCatalogModal");
@@ -2888,6 +2890,9 @@
         payload: { source: "default" }
       }
     ];
+    // 与 tools/dashboard.py 的 AGENT_STATUSES 保持同步
+    const AGENT_STATUSES = ["idle", "running", "waiting", "blocked", "completed", "offline"];
+
     const STATUS_LABELS = {
       running: "执行中",
       waiting: "等待中",
@@ -3123,7 +3128,7 @@
                     type="button"
                     class="model-option ${presetIsActive(agent, preset) ? "active" : ""}"
                     data-agent-id="${esc(agent.agent_id)}"
-                    data-preset-id="${preset.id}"
+                    data-preset-id="${esc(preset.id)}"
                   >
                     <strong>${esc(preset.label)}</strong>
                     <small>${esc(preset.note)}</small>
@@ -3152,7 +3157,10 @@
     }
 
     function statusItems(summary) {
-      return ["running", "waiting", "idle", "offline"].map((status) => ({
+      // 遍历后端 AGENT_STATUSES 全集，漏状态会导致概览百分比合计不足 100%
+      const present = summary?.state_breakdown?.agents || {};
+      const all = new Set([...AGENT_STATUSES, ...Object.keys(present)]);
+      return [...all].map((status) => ({
         status,
         label: STATUS_LABELS[status] || status,
         count: statusToneCount(summary, status)
@@ -3226,18 +3234,16 @@
     }
 
     function renderStats(summary) {
-      const metrics = summary.metrics || {};
       const states = summary.state_breakdown?.agents || {};
-      const items = [
-        ["运行中", states.running ?? 0],
-        ["等待中", states.waiting ?? 0],
-        ["空闲中", states.idle ?? 0],
-        ["当前编组", profilePillLabel(summary)],
-      ];
+      const items = AGENT_STATUSES.map((status) => [
+        STATUS_LABELS[status] || status,
+        states[status] ?? 0,
+      ]);
+      items.push(["当前编组", profilePillLabel(summary)]);
       document.getElementById("stats").innerHTML = items.map(([label, value]) => `
         <div class="metric-pill">
-          <div class="metric-label">${label}</div>
-          <span class="metric-value">${value}</span>
+          <div class="metric-label">${esc(label)}</div>
+          <span class="metric-value">${esc(String(value))}</span>
         </div>
       `).join("");
     }
@@ -3486,6 +3492,9 @@
 
       try {
         const response = await fetch("/api/summary", { cache: "no-store" });
+        if (!response.ok) {
+          throw new Error(`看板数据读取失败 (${response.status})`);
+        }
         const summary = await response.json();
         render(summary);
         clearTimeout(refreshTimer);
@@ -3551,14 +3560,21 @@
       // 检测下拉菜单打开/关闭状态
       const modelSwitch = event.target.closest(".model-switch");
       if (modelSwitch) {
-        // 用户点击了下拉菜单，暂停自动刷新
+        // 用户点击了下拉菜单，暂停自动刷新；菜单（或模态框）关掉后才恢复。
+        // 之前写死 5 秒恢复且定时器句柄不跟踪，菜单停留超过 5 秒会被
+        // 全量 innerHTML 重建冲掉，选择直接丢失；多次点击还会堆叠定时器。
         setRefreshPaused(true);
-        // 5 秒后恢复自动刷新
-        setTimeout(() => {
-          if (modelCatalogModalEl.hidden) {
+        clearTimeout(menuResumeTimer);
+        const resumeWhenClosed = () => {
+          const modalOpen = !modelCatalogModalEl.hidden;
+          const menuOpen = document.querySelector(".model-switch[open]");
+          if (!modalOpen && !menuOpen) {
             setRefreshPaused(false);
+          } else {
+            menuResumeTimer = setTimeout(resumeWhenClosed, 1000);
           }
-        }, 5000);
+        };
+        menuResumeTimer = setTimeout(resumeWhenClosed, 1000);
         return;
       }
 

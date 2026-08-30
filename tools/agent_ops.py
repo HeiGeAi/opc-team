@@ -160,6 +160,8 @@ def _task_storage():
 
 
 def _agent_lock(agent_id: str):
+    from runtime import validate_id
+    validate_id(agent_id, "agent-id")
     return operation_lock(get_config().get_path("agents_dir") / f".{get_agent_pack()}.{agent_id}.lock")
 
 
@@ -237,14 +239,15 @@ def _normalize_display_text(text: Optional[str], pack: Optional[str] = None) -> 
 
 
 def get_main_agent_id() -> str:
+    """解析主 agent ID。配置缺失或指向无效 agent 时只回退到目录里的
+    main agent，不回写 config.json：这里会被 create/assess 等读路径频繁
+    调用，自愈写会让纯读操作改写配置并绕过 readonly_mode。需要落盘
+    修正时用 `opc agent init` 或 `config set orchestration.main_agent_id`。"""
     configured = str(get_config().get("orchestration.main_agent_id", "") or "").strip()
     catalog = _load_default_agents(strict=True)
     if configured and any(agent["agent_id"] == configured and agent["agent_type"] == "main" for agent in catalog):
         return configured
-    main_agent = next((agent["agent_id"] for agent in catalog if agent["agent_type"] == "main"), "ceo")
-    if configured != main_agent:
-        get_config().set("orchestration.main_agent_id", main_agent)
-    return main_agent
+    return next((agent["agent_id"] for agent in catalog if agent["agent_type"] == "main"), "ceo")
 
 
 def normalize_task_level(level: Optional[str]) -> Optional[str]:
