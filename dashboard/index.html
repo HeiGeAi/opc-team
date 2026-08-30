@@ -326,51 +326,6 @@
       gap: var(--sp-lg);
     }
 
-    /* 雷达：conic 扫描线旋转（transform 动画） */
-    .radar {
-      position: relative;
-      width: 120px;
-      height: 120px;
-      border-radius: 50%;
-      border: 1px solid rgba(125, 211, 252, 0.3);
-      background:
-        radial-gradient(circle, rgba(52, 211, 153, 0.1), transparent 62%);
-      flex: none;
-      overflow: hidden;
-    }
-    .radar::before, .radar::after {
-      content: "";
-      position: absolute;
-      border-radius: 50%;
-      border: 1px solid rgba(125, 211, 252, 0.16);
-    }
-    .radar::before { inset: 24%; }
-    .radar::after { inset: 44%; }
-    .radar .cross-h, .radar .cross-v {
-      position: absolute;
-      background: rgba(125, 211, 252, 0.14);
-    }
-    .radar .cross-h { left: 6%; right: 6%; top: 50%; height: 1px; }
-    .radar .cross-v { top: 6%; bottom: 6%; left: 50%; width: 1px; }
-    .radar .sweep {
-      position: absolute;
-      inset: 0;
-      border-radius: 50%;
-      background: conic-gradient(from 0deg, rgba(52, 211, 153, 0.55), rgba(52, 211, 153, 0.08) 60deg, transparent 90deg);
-      mask-image: radial-gradient(circle, #000 62%, transparent 64%);
-      -webkit-mask-image: radial-gradient(circle, #000 62%, transparent 64%);
-      animation: radar-rotate 5.5s linear infinite;
-    }
-    .radar .blip {
-      position: absolute;
-      width: 6px; height: 6px;
-      border-radius: 9999px;
-      background: var(--primary);
-      box-shadow: 0 0 10px rgba(52, 211, 153, 0.9);
-      animation: breath 2.2s ease-in-out infinite;
-    }
-    .radar .blip.b2 { background: var(--accent); box-shadow: 0 0 10px rgba(56, 189, 248, 0.9); animation-delay: -1.1s; }
-
     @keyframes radar-rotate {
       from { transform: rotate(0deg); }
       to { transform: rotate(360deg); }
@@ -725,7 +680,7 @@
 
     .agent-head { display: flex; gap: var(--sp-md); align-items: flex-start; min-width: 0; }
 
-    /* 徽标块：极光渐变边 */
+    /* 徽标块：极光渐变环 + 卡通头像 */
     .agent-sigil {
       position: relative;
       width: 54px;
@@ -740,6 +695,7 @@
       font-size: 17px;
       font-weight: 700;
       flex: none;
+      overflow: hidden;
     }
     .agent-sigil::before {
       content: "";
@@ -754,11 +710,83 @@
       mask-composite: exclude;
       opacity: 0.75;
       pointer-events: none;
+      z-index: 2;
     }
     .agent-card.blocked .agent-sigil::before {
       background: linear-gradient(120deg, var(--alert), #fde68a);
     }
     .agent-sigil .sigil-text { position: relative; color: var(--ink); }
+    .agent-sigil .sigil-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: inherit;
+    }
+
+    /* 指挥官形象：头像 + 环形雷达扫描圈 */
+    .commander-orbit {
+      position: relative;
+      width: 128px;
+      height: 128px;
+      flex: none;
+    }
+    .commander-orbit .orbit-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 1px solid rgba(125, 211, 252, 0.22);
+    }
+    .commander-orbit .orbit-ring::before, .commander-orbit .orbit-ring::after {
+      content: "";
+      position: absolute;
+      width: 7px; height: 7px;
+      border-radius: 9999px;
+      background: var(--primary);
+      box-shadow: 0 0 10px rgba(52, 211, 153, 0.9);
+      animation: breath 2.2s ease-in-out infinite;
+    }
+    .commander-orbit .orbit-ring::before { top: 8%; left: 70%; }
+    .commander-orbit .orbit-ring::after {
+      background: var(--accent);
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.9);
+      top: 66%; left: 6%;
+      animation-delay: -1.1s;
+    }
+    .commander-orbit .orbit-sweep {
+      position: absolute;
+      inset: -6px;
+      border-radius: 50%;
+      background: conic-gradient(from 0deg, rgba(52, 211, 153, 0.65), rgba(52, 211, 153, 0.06) 70deg, transparent 100deg);
+      -webkit-mask: radial-gradient(circle, transparent calc(50% - 7px), #000 calc(50% - 6px), #000 calc(50% - 1px), transparent 50%);
+      mask: radial-gradient(circle, transparent calc(50% - 7px), #000 calc(50% - 6px), #000 calc(50% - 1px), transparent 50%);
+      animation: radar-rotate 5.5s linear infinite;
+    }
+    .commander-orbit .commander-img {
+      position: absolute;
+      inset: 14px;
+      width: calc(100% - 28px);
+      height: calc(100% - 28px);
+      border-radius: 50%;
+      object-fit: cover;
+      border: 1px solid rgba(125, 211, 252, 0.45);
+      background: var(--surface);
+    }
+    .commander-orbit .commander-fallback {
+      position: absolute;
+      inset: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      border: 1px solid rgba(125, 211, 252, 0.45);
+      background: var(--surface);
+      font-family: var(--display);
+      font-size: 34px;
+      font-weight: 700;
+      color: var(--ink);
+    }
 
     .agent-title {
       display: flex;
@@ -1663,16 +1691,38 @@
       `;
     }
 
-    // 指挥大屏：雷达 + 梯队徽标
+    // 卡通头像：21 个 OPC 角色由 heige-image 按统一画风生成，
+    // 路径约定 assets/avatars/{agent_id}.png；缺图 onerror 回退文字徽标。
+    const AVATAR_IDS = new Set([
+      "ceo", "coo", "project", "strategist", "research", "product", "ux", "marketing",
+      "growth", "sales", "tech", "devops", "qa", "data", "finance", "procurement",
+      "brand", "customer_success", "hr", "legal", "redteam"
+    ]);
+
+    function avatarSrc(agentId) {
+      return AVATAR_IDS.has(agentId) ? `assets/avatars/${agentId}.png` : null;
+    }
+
+    function avatarImgMarkup(agentId, fallbackText, imgClass, fallbackClass) {
+      const src = avatarSrc(agentId);
+      if (!src) {
+        return `<span class="${fallbackClass}">${esc(fallbackText)}</span>`;
+      }
+      return `
+        <img class="${imgClass}" src="${esc(src)}" alt="${esc(fallbackText)}" loading="lazy"
+             onerror="this.style.display='none'; if (this.nextElementSibling) this.nextElementSibling.style.display='flex';">
+        <span class="${fallbackClass}" style="display:none;">${esc(fallbackText)}</span>
+      `;
+    }
+
+    // 指挥大屏：指挥官形象 + 环形雷达扫描圈
     function heroMarkup(agent, summary) {
       return `
         <div class="hero-id">
-          <div class="radar" aria-hidden="true">
-            <div class="cross-h"></div>
-            <div class="cross-v"></div>
-            <div class="sweep"></div>
-            <span class="blip" style="top:24%; left:62%;"></span>
-            <span class="blip b2" style="top:58%; left:30%;"></span>
+          <div class="commander-orbit" aria-hidden="true">
+            <div class="orbit-sweep"></div>
+            <div class="orbit-ring"></div>
+            ${avatarImgMarkup(agent.agent_id, "主", "commander-img", "commander-fallback")}
           </div>
           <div class="hero-id-text">
             <div class="meta">Commander · ${esc(agent.role || String(agent.agent_id || "").toUpperCase())}</div>
@@ -1794,7 +1844,7 @@
           </div>
           <div class="agent-head">
             <div class="agent-sigil ${tone}" aria-hidden="true">
-              <span class="sigil-text">${esc(agentBadge(agent))}</span>
+              ${avatarImgMarkup(agent.agent_id, agentBadge(agent), "sigil-img", "sigil-text")}
             </div>
             <div style="min-width:0; flex:1;">
               <div class="agent-title">
