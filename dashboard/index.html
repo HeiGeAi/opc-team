@@ -1067,6 +1067,130 @@
       border-radius: var(--r-md);
       padding: var(--sp-sm) var(--sp-md);
       min-width: 0;
+      cursor: pointer;
+      transition: border-color .2s ease, transform .2s ease;
+    }
+    .event-card:hover {
+      border-color: rgba(125, 211, 252, 0.5);
+      transform: translateY(-1px);
+    }
+    .events-more {
+      margin-top: var(--sp-sm);
+      width: 100%;
+      background: rgba(10, 11, 18, 0.6);
+      border: 1px dashed rgba(56, 189, 248, 0.4);
+      border-radius: var(--r-md);
+      color: var(--accent);
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 1px;
+      padding: 8px 0;
+    }
+    .events-more:hover { border-color: var(--accent); }
+
+    /* 日志明细弹窗 */
+    .event-modal-card { width: min(680px, 100%); }
+    .detail-hero {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-md);
+      padding: var(--sp-md);
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-md);
+      background: rgba(10, 11, 18, 0.55);
+      margin-bottom: var(--sp-md);
+    }
+    .detail-hero .agent-sigil { border-radius: 9999px; }
+    .detail-hero-title { min-width: 0; flex: 1; }
+    .detail-hero-title strong {
+      display: block;
+      font-family: var(--display);
+      font-size: 16px;
+      font-weight: 600;
+    }
+    .detail-hero-title small {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 1.6px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .detail-grid {
+      display: grid;
+      grid-template-columns: 96px 1fr;
+      gap: 8px var(--sp-md);
+      margin-bottom: var(--sp-md);
+    }
+    .detail-grid dt {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 1.6px;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding-top: 2px;
+    }
+    .detail-grid dd {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--ink);
+      word-break: break-all;
+      min-width: 0;
+    }
+    .event-json {
+      margin: 0;
+      padding: var(--sp-md);
+      background: rgba(10, 11, 18, 0.8);
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-md);
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.6;
+      color: var(--muted);
+      overflow: auto;
+      max-height: 220px;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .event-json-title {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 2.5px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: var(--sp-sm);
+    }
+    .event-log-list { display: grid; gap: var(--sp-xs); max-height: 56vh; overflow: auto; padding-right: 2px; }
+    .event-log-row {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-md);
+      padding: 7px var(--sp-md);
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-md);
+      background: rgba(10, 11, 18, 0.55);
+      cursor: pointer;
+      transition: border-color .2s ease;
+      min-width: 0;
+    }
+    .event-log-row:hover { border-color: rgba(125, 211, 252, 0.5); }
+    .event-log-row .event-time { flex: none; }
+    .event-log-row .log-name {
+      font-family: var(--display);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+      flex: 1;
+    }
+    .event-log-row .log-op {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+      flex: none;
     }
     .event-card.latest { border-color: rgba(52, 211, 153, 0.5); }
     .event-node {
@@ -1399,6 +1523,19 @@
     </div>
   </div>
 
+  <div class="modal-shell" id="eventModal" hidden>
+    <div class="modal-card event-modal-card">
+      <div class="modal-head">
+        <div>
+          <h3 id="eventModalTitle">作战日志明细</h3>
+          <div class="meta" id="eventModalMeta">EVENT DETAIL</div>
+        </div>
+        <button type="button" class="modal-secondary" data-close-event-modal>关闭</button>
+      </div>
+      <div id="eventModalBody"></div>
+    </div>
+  </div>
+
   <script>
     // 与 tools/dashboard.py 的 AGENT_STATUSES 保持同步
     const AGENT_STATUSES = ["idle", "running", "waiting", "blocked", "completed", "offline"];
@@ -1438,11 +1575,18 @@
     const heroPulsesEl = document.getElementById("heroPulses");
     const tickerTrackEl = document.getElementById("tickerTrack");
     const fleetChipEl = document.getElementById("fleetChip");
+    const eventModalEl = document.getElementById("eventModal");
+    const eventModalBodyEl = document.getElementById("eventModalBody");
+    const eventModalTitleEl = document.getElementById("eventModalTitle");
+    const eventModalMetaEl = document.getElementById("eventModalMeta");
 
     let refreshTimer = null;
     let pauseRefresh = false;
     let menuResumeTimer = null;
     let latestSummary = null;
+    // 当前摘要里的 8 条卡片事件 + 「查看全部」拉到的全量事件缓存
+    let displayedEvents = [];
+    let allEventsCache = null;
 
     const esc = (value) => String(value ?? "")
       .replaceAll("&", "&amp;")
@@ -1634,6 +1778,28 @@
       if (origin === "summary") return "主控汇总";
       if (origin === "manual") return "手动更新";
       return "状态更新";
+    }
+
+    const OPERATION_LABELS = {
+      create: "创建",
+      assess: "任务定级",
+      transition: "状态流转",
+      progress: "进度上报",
+      escalate: "自动升级",
+      status: "状态更新",
+      set_model: "模型切换",
+      dispatch: "任务派发",
+      update_assumption: "更新假设",
+      backfill: "回填结果",
+      write_l0: "写入 L0 记忆",
+      compress_to_l1: "压缩到 L1 记忆",
+      archive_to_l2: "归档 L2 记忆",
+      sync_to_memory_md: "同步 MEMORY.md",
+      init_memory_system: "初始化记忆"
+    };
+
+    function eventOperationLabel(operation) {
+      return OPERATION_LABELS[operation] || operation || "未知操作";
     }
 
     function statusToneCount(summary, status) {
@@ -1926,15 +2092,17 @@
       const root = document.getElementById("events");
       const agentMap = Object.fromEntries((agents || []).map((agent) => [agent.agent_id, agent]));
       const filtered = (events || []).filter((event) => event.entity_type === "agent" && event.operation === "status");
+      displayedEvents = filtered;
 
       renderTicker(filtered, agentMap);
 
       if (!filtered.length) {
-        root.innerHTML = `<div class="empty">最近还没有新的状态变化。</div>`;
+        root.innerHTML = `<div class="empty">最近还没有新的状态变化。</div>
+          <button type="button" class="events-more" id="viewAllEvents">查看全部日志</button>`;
         return;
       }
 
-      root.innerHTML = filtered.slice(0, 8).map((event) => {
+      root.innerHTML = filtered.slice(0, 8).map((event, index) => {
         const agent = agentMap[event.entity_id] || {};
         const status = event.details?.status;
         const tone = cls(status);
@@ -1942,7 +2110,7 @@
         const role = agent.role || event.entity_id || "-";
         const origin = eventOriginLabel(event.details?.origin);
         return `
-        <article class="event-card ${tone} ${filtered[0] === event ? "latest" : ""}">
+        <article class="event-card ${tone} ${filtered[0] === event ? "latest" : ""}" data-ev-src="summary" data-ev-idx="${index}" title="点击查看明细">
           <div class="event-node ${tone}">
             <i class="event-node-dot"></i>
             <span>${esc(shortAgentName(agent))}</span>
@@ -1960,7 +2128,119 @@
           </div>
         </article>
       `;
-      }).join("");
+      }).join("") + `<button type="button" class="events-more" id="viewAllEvents">查看全部日志</button>`;
+    }
+
+    // ===================== 作战日志明细 =====================
+
+    function findAgentForEvent(event) {
+      return latestSummary?.agents?.find((item) => item.agent_id === event.entity_id) || null;
+    }
+
+    function showEventDetail(event) {
+      if (!event) return;
+      const agent = findAgentForEvent(event);
+      const details = (event.details && typeof event.details === "object") ? event.details : {};
+
+      eventModalTitleEl.textContent = "作战日志明细";
+      eventModalMetaEl.textContent = `${eventOperationLabel(event.operation)} · ${formatTime(event.timestamp)}`;
+
+      const knownKeys = new Set(["status", "task_id", "task_title", "task_state", "task_level", "progress", "message", "origin", "reason", "actor", "assignment_id", "title", "level"]);
+      const extraRows = Object.entries(details)
+        .filter(([key, value]) => !knownKeys.has(key) && typeof value !== "function")
+        .map(([key, value]) => `<dt>${esc(key)}</dt><dd>${esc(typeof value === "string" ? value : JSON.stringify(value))}</dd>`)
+        .join("");
+
+      const rows = [
+        ["时间", formatTime(event.timestamp)],
+        ["操作", eventOperationLabel(event.operation)],
+        ["实体", `${event.entity_type || "-"} · ${event.entity_id || "-"}`],
+        details.status ? ["状态", STATUS_LABELS[details.status] || details.status] : null,
+        details.origin ? ["来源", eventOriginLabel(details.origin)] : null,
+        details.actor ? ["操作者", details.actor] : null,
+        details.level ? ["任务级别", details.level] : null,
+        (details.progress !== undefined && details.progress !== null) ? ["进度", `${details.progress}%`] : null,
+        details.task_id ? ["关联任务", details.task_title ? `${details.task_id} ${details.task_title}` : details.task_id] : null,
+        details.assignment_id ? ["派发单", details.assignment_id] : null,
+        details.message ? ["消息", details.message] : null,
+        details.reason ? ["原因", details.reason] : null,
+      ].filter(Boolean).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(String(v))}</dd>`).join("");
+
+      const hero = agent ? `
+        <div class="detail-hero">
+          <div class="agent-sigil ${cls(agent.status)}">
+            ${avatarImgMarkup(agent.agent_id, agentBadge(agent), "sigil-img", "sigil-text")}
+          </div>
+          <div class="detail-hero-title">
+            <strong>${esc(agent.name || event.entity_id || "-")}</strong>
+            <small>${esc(agent.role || "-")} · ${esc(agent.agent_id || "-")}</small>
+          </div>
+          <div class="status ${cls(agent.status)}">${esc(agent.status_label || agent.status || "-")}</div>
+        </div>
+      ` : "";
+
+      eventModalBodyEl.innerHTML = `
+        ${hero}
+        <dl class="detail-grid">${rows}${extraRows}</dl>
+        <div class="event-json-title">RAW LOG</div>
+        <pre class="event-json">${esc(JSON.stringify(event, null, 2))}</pre>
+      `;
+
+      openEventModal();
+    }
+
+    function showAllEvents() {
+      eventModalTitleEl.textContent = "全部作战日志";
+      eventModalMetaEl.textContent = "LOADING...";
+      eventModalBodyEl.innerHTML = `<div class="empty">正在拉取全量日志...</div>`;
+      openEventModal();
+
+      fetch("/api/events?limit=300", { cache: "no-store" })
+        .then((response) => {
+          if (!response.ok) throw new Error(`日志读取失败 (${response.status})`);
+          return response.json();
+        })
+        .then((data) => {
+          const events = Array.isArray(data.events) ? data.events : [];
+          allEventsCache = events;
+          eventModalMetaEl.textContent = `${events.length} ENTRIES · 点击任意一条查看明细`;
+          if (!events.length) {
+            eventModalBodyEl.innerHTML = `<div class="empty">还没有任何日志。</div>`;
+            return;
+          }
+          const agentMap = Object.fromEntries((latestSummary?.agents || []).map((agent) => [agent.agent_id, agent]));
+          eventModalBodyEl.innerHTML = `
+            <div class="event-log-list">
+              ${events.map((event, index) => {
+                const agent = agentMap[event.entity_id] || {};
+                const tone = cls(event.details?.status);
+                return `
+                <div class="event-log-row ${tone}" data-ev-src="all" data-ev-idx="${index}">
+                  <span class="event-time">${esc(formatTime(event.timestamp))}</span>
+                  <span class="log-name">${esc(agent.name || event.entity_id || "-")}</span>
+                  <span class="log-op">${esc(eventOperationLabel(event.operation))}</span>
+                  <div class="event-badge ${tone}">${esc(STATUS_LABELS[event.details?.status] || event.details?.status || "记录")}</div>
+                </div>
+              `;
+              }).join("")}
+            </div>
+          `;
+        })
+        .catch((error) => {
+          eventModalMetaEl.textContent = "ERROR";
+          eventModalBodyEl.innerHTML = `<div class="empty">${esc(error.message || "日志读取失败")}</div>`;
+        });
+    }
+
+    function openEventModal() {
+      eventModalEl.hidden = false;
+      setRefreshPaused(true);
+    }
+
+    function closeEventModal() {
+      eventModalEl.hidden = true;
+      eventModalBodyEl.innerHTML = "";
+      setRefreshPaused(false);
     }
 
     // 战况滚动条：最新事件循环滚动
@@ -2073,6 +2353,28 @@
     });
 
     document.addEventListener("click", (event) => {
+      // 作战日志明细弹窗：关闭 / 明细行 / 查看全部
+      if (event.target.closest("[data-close-event-modal]") || event.target === eventModalEl) {
+        event.preventDefault();
+        closeEventModal();
+        return;
+      }
+
+      const logRow = event.target.closest("[data-ev-src]");
+      if (logRow) {
+        event.preventDefault();
+        const index = Number(logRow.dataset.evIdx);
+        const source = logRow.dataset.evSrc === "all" ? allEventsCache : displayedEvents;
+        showEventDetail(source ? source[index] : null);
+        return;
+      }
+
+      if (event.target.closest("#viewAllEvents")) {
+        event.preventDefault();
+        showAllEvents();
+        return;
+      }
+
       const openCatalog = event.target.closest("[data-open-model-catalog]");
       if (openCatalog) {
         event.preventDefault();
@@ -2128,8 +2430,13 @@
     });
 
     document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && !modelCatalogModalEl.hidden) {
-        closeModelCatalogModal();
+      if (event.key === "Escape") {
+        if (!eventModalEl.hidden) {
+          closeEventModal();
+        }
+        if (!modelCatalogModalEl.hidden) {
+          closeModelCatalogModal();
+        }
       }
     });
 

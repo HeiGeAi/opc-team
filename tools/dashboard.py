@@ -411,6 +411,17 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._send_json(build_summary())
             return
 
+        if path == "/api/events":
+            from urllib.parse import parse_qs
+            qs = parse_qs(parsed.query)
+            try:
+                limit = int(qs.get("limit", ["200"])[0])
+            except ValueError:
+                limit = 200
+            limit = max(1, min(limit, 500))
+            self._send_json({"success": True, "events": _recent_events(limit)})
+            return
+
         if path == "/api/health":
             self._send_json({"success": True, "status": "ok", "generated_at": datetime.now().isoformat()})
             return
