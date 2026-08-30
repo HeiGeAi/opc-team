@@ -313,10 +313,8 @@ def build_summary() -> Dict:
 
 def build_weekly_report(days: int = 7) -> str:
     """把近 N 天的任务、决策、风险、日志蒸馏成一份 Markdown 周报。"""
-    config = get_config()
     now = datetime.now()
     since = now - timedelta(days=days)
-    since_str = since.isoformat()
 
     tasks = _load_entities("tasks", "tasks_dir")
     decisions = _load_entities("decisions", "decisions_dir")

@@ -208,7 +208,6 @@ def test_config_set_rejected_under_readonly(opc_env):
     cfg["features"]["readonly_mode"] = True
     config_path.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
 
-    config = pytest.importorskip("config")
     from config import Config
     fresh = Config(str(config_path))
     with pytest.raises(PermissionError):

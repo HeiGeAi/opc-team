@@ -13,13 +13,12 @@ decision_log.py - OPC Team 决策履历管理
 import argparse
 from datetime import datetime
 from typing import Optional, Dict, List, Tuple
-import argparse
 
 from config import get_config
 from runtime import (
     emit_json, emit_error, require_writable,
     generate_decision_id, log_operation,
-    operation_lock, VALID_ID_PATTERN, validate_id
+    operation_lock, validate_id
 )
 from storage import get_storage
 
