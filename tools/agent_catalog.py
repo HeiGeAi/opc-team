@@ -99,6 +99,10 @@ REQUIRED_SECTIONS = [
 
 DEFAULT_AGENT_PACK = "default"
 
+# pack 名会拼进 agents 目录路径，白名单防路径穿越（如 ../../etc）。
+import re as _re
+VALID_PACK_PATTERN = _re.compile(r"^[A-Za-z0-9_-]+$")
+
 
 def get_repo_root() -> Path:
     return Path(__file__).resolve().parent.parent
@@ -111,6 +115,8 @@ def _configured_pack() -> str:
 
 def resolve_pack(pack: Optional[str] = None) -> str:
     selected = str(pack or _configured_pack()).strip()
+    if selected and not VALID_PACK_PATTERN.match(selected):
+        raise ValueError(f"pack 名称只允许字母、数字、下划线、连字符: {selected!r}")
     return selected or DEFAULT_AGENT_PACK
 
 

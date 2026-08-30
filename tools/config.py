@@ -68,7 +68,7 @@ class Config:
         读路径（get/info 等）不产生副作用；只有显式 init/set 才写 config.json。
         """
         default = {
-            "version": "4.8.1",
+            "version": "4.8.2",
             "platform": "generic",  # generic / claude_code / openclaw / cursor / api
             "paths": {
                 "data_dir": str(Path.cwd() / "data"),
@@ -180,8 +180,13 @@ class Config:
 
         return value
 
+    def _is_readonly(self) -> bool:
+        return bool(self.get("features.readonly_mode", False) or self.get("readonly_mode", False))
+
     def set(self, key: str, value: Any) -> None:
-        """设置配置值"""
+        """设置配置值（只读模式下拒绝，防止写路径绕过 readonly 承诺）"""
+        if self._is_readonly():
+            raise PermissionError("readonly_mode=true，配置写入被拒绝")
         keys = key.split(".")
         data = self.data
 
@@ -200,21 +205,25 @@ class Config:
             data_dir = self.get("paths.data_dir")
             path = path.replace("${data_dir}", data_dir)
 
-        # 替换环境变量
-        if "${" in path:
-            import re
-            for match in re.finditer(r'\$\{(\w+)\}', path):
-                var_name = match.group(1)
-                var_value = os.getenv(var_name, "")
+        # 替换环境变量；未定义的变量保留原样并在最后报错，
+        # 避免静默替换成空串把路径解析到根目录。
+        import re
+        for match in re.finditer(r'\$\{(\w+)\}', path):
+            var_value = os.getenv(match.group(1))
+            if var_value is not None:
                 path = path.replace(match.group(0), var_value)
+
+        if "${" in path:
+            raise ValueError(f"路径包含未定义的环境变量: {path}")
 
         return path
 
     def _save_config(self) -> None:
-        """保存配置文件"""
+        """保存配置文件（原子替换写入）"""
+        from runtime import atomic_write_text
+
         self.config_file.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.config_file, "w", encoding="utf-8") as f:
-            json.dump(self.data, f, indent=2, ensure_ascii=False)
+        atomic_write_text(self.config_file, json.dumps(self.data, indent=2, ensure_ascii=False) + "\n")
 
     def get_path(self, key: str) -> Path:
         """获取路径配置（自动转换为 Path 对象）"""
@@ -390,51 +399,56 @@ def main():
 
     config = get_config()
 
-    if args.command == "init":
-        if args.platform:
-            config.adapt_to_platform(args.platform)
+    try:
+        if args.command == "init":
+            if args.platform:
+                config.adapt_to_platform(args.platform)
+            else:
+                config.adapt_to_platform()
+            config.ensure_dirs()
+            print(f"✅ 配置文件已初始化: {config.config_file}")
+            config.print_info()
+
+        elif args.command == "get":
+            value = config.get(args.key)
+            print(json.dumps(value, ensure_ascii=False, indent=2))
+
+        elif args.command == "set":
+            # 自动类型解析
+            value = args.value
+            if value.lower() == "true":
+                value = True
+            elif value.lower() == "false":
+                value = False
+            elif value.isdigit():
+                value = int(value)
+            elif value.startswith("[") or value.startswith("{"):
+                try:
+                    value = json.loads(value)
+                except json.JSONDecodeError:
+                    pass  # 保持字符串
+            config.set(args.key, value)
+            print(f"✅ 已设置 {args.key} = {value}")
+
+        elif args.command in {"info", "show"}:
+            config.print_info()
+
+        elif args.command == "detect":
+            platform = config.detect_platform()
+            print(f"检测到平台: {platform}")
+
+        elif args.command == "adapt":
+            platform = args.platform or config.detect_platform()
+            config.adapt_to_platform(platform)
+            print(f"✅ 已适配到平台: {platform}")
+            config.print_info()
+
         else:
-            config.adapt_to_platform()
-        config.ensure_dirs()
-        print(f"✅ 配置文件已初始化: {config.config_file}")
-        config.print_info()
+            parser.print_help()
 
-    elif args.command == "get":
-        value = config.get(args.key)
-        print(json.dumps(value, ensure_ascii=False, indent=2))
-
-    elif args.command == "set":
-        # 自动类型解析
-        value = args.value
-        if value.lower() == "true":
-            value = True
-        elif value.lower() == "false":
-            value = False
-        elif value.isdigit():
-            value = int(value)
-        elif value.startswith("[") or value.startswith("{"):
-            try:
-                value = json.loads(value)
-            except json.JSONDecodeError:
-                pass  # 保持字符串
-        config.set(args.key, value)
-        print(f"✅ 已设置 {args.key} = {value}")
-
-    elif args.command in {"info", "show"}:
-        config.print_info()
-
-    elif args.command == "detect":
-        platform = config.detect_platform()
-        print(f"检测到平台: {platform}")
-
-    elif args.command == "adapt":
-        platform = args.platform or config.detect_platform()
-        config.adapt_to_platform(platform)
-        print(f"✅ 已适配到平台: {platform}")
-        config.print_info()
-
-    else:
-        parser.print_help()
+    except (PermissionError, ValueError) as exc:
+        print(f"❌ {exc}")
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

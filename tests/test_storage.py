@@ -83,12 +83,18 @@ def test_file_storage_concurrent_writes_do_not_corrupt(opc_env):
 
 def test_file_storage_get_storage_singleton(opc_env):
     storage = _get_storage_module()
-    a = storage.get_storage("tasks", {
+    config_a = {
         "backend": "file",
         "base_dir": opc_env["data_dir"] / "tasks",
+    }
+    a = storage.get_storage("tasks", config_a)
+    a2 = storage.get_storage("tasks", dict(config_a))
+    b = storage.get_storage("tasks", {
+        "backend": "file",
+        "base_dir": opc_env["data_dir"] / "other-tasks",
     })
-    b = storage.get_storage("tasks")
-    assert a is b, "get_storage should cache per storage_type"
+    assert a is a2, "get_storage should cache per (storage_type, config)"
+    assert a is not b, "different base_dir must not share a cached instance"
 
 
 def test_sqlite_storage_round_trip(tmp_path):

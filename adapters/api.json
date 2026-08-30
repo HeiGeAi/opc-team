@@ -1,7 +1,7 @@
 {
   "name": "opc_team",
   "description": "OPC Team - 跨平台 AI Agent 协作框架。负责任务管理、决策履历、风险评分、三级记忆系统、agent 状态看板与模型路由。",
-  "version": "4.8.1",
+  "version": "4.8.2",
   "tools": [
     {
       "name": "task_create",
@@ -18,7 +18,10 @@
             "description": "CEO 输入/原始需求"
           }
         },
-        "required": ["title", "ceo_input"]
+        "required": [
+          "title",
+          "ceo_input"
+        ]
       }
     },
     {
@@ -34,14 +37,23 @@
           "level": {
             "type": "string",
             "description": "任务级别",
-            "enum": ["L1", "L2", "L3", "L4"]
+            "enum": [
+              "L1",
+              "L2",
+              "L3",
+              "L4"
+            ]
           },
           "reason": {
             "type": "string",
             "description": "定级原因"
           }
         },
-        "required": ["task_id", "level", "reason"]
+        "required": [
+          "task_id",
+          "level",
+          "reason"
+        ]
       }
     },
     {
@@ -57,14 +69,26 @@
           "to": {
             "type": "string",
             "description": "目标状态",
-            "enum": ["assessed", "in_strategy", "in_execution", "in_debate", "completed", "blocked", "escalated"]
+            "enum": [
+              "assessed",
+              "in_strategy",
+              "in_execution",
+              "in_debate",
+              "completed",
+              "blocked",
+              "escalated"
+            ]
           },
           "actor": {
             "type": "string",
             "description": "操作者，如 COO魏明远"
           }
         },
-        "required": ["task_id", "to", "actor"]
+        "required": [
+          "task_id",
+          "to",
+          "actor"
+        ]
       }
     },
     {
@@ -88,7 +112,11 @@
             "maximum": 100
           }
         },
-        "required": ["task_id", "message", "progress"]
+        "required": [
+          "task_id",
+          "message",
+          "progress"
+        ]
       }
     },
     {
@@ -102,7 +130,9 @@
             "description": "任务ID"
           }
         },
-        "required": ["task_id"]
+        "required": [
+          "task_id"
+        ]
       }
     },
     {
@@ -140,7 +170,14 @@
             "description": "假设清单，格式 假设1:描述1,假设2:描述2"
           }
         },
-        "required": ["task_id", "title", "options", "chosen", "reason", "assumptions"]
+        "required": [
+          "task_id",
+          "title",
+          "options",
+          "chosen",
+          "reason",
+          "assumptions"
+        ]
       }
     },
     {
@@ -160,7 +197,11 @@
           "status": {
             "type": "string",
             "description": "验证状态",
-            "enum": ["验证", "证伪", "部分验证"]
+            "enum": [
+              "验证",
+              "证伪",
+              "部分验证"
+            ]
           },
           "actual": {
             "type": "string",
@@ -171,7 +212,11 @@
             "description": "是否触发48小时重审"
           }
         },
-        "required": ["decision_id", "assumption_id", "status"]
+        "required": [
+          "decision_id",
+          "assumption_id",
+          "status"
+        ]
       }
     },
     {
@@ -187,7 +232,11 @@
           "result": {
             "type": "string",
             "description": "结果",
-            "enum": ["成功", "失败", "部分成功"]
+            "enum": [
+              "成功",
+              "失败",
+              "部分成功"
+            ]
           },
           "metrics": {
             "type": "string",
@@ -198,7 +247,10 @@
             "description": "经验教训"
           }
         },
-        "required": ["decision_id", "result"]
+        "required": [
+          "decision_id",
+          "result"
+        ]
       }
     },
     {
@@ -232,7 +284,12 @@
             "description": "应对预案"
           }
         },
-        "required": ["task_id", "risk_name", "probability", "impact"]
+        "required": [
+          "task_id",
+          "risk_name",
+          "probability",
+          "impact"
+        ]
       }
     },
     {
@@ -254,7 +311,10 @@
             "description": "实际影响 1-5"
           }
         },
-        "required": ["risk_id", "status"]
+        "required": [
+          "risk_id",
+          "status"
+        ]
       }
     },
     {
@@ -272,7 +332,9 @@
             "description": "最小风险等级（1-5）"
           }
         },
-        "required": ["task_id"]
+        "required": [
+          "task_id"
+        ]
       }
     },
     {
@@ -290,7 +352,10 @@
             "description": "记忆内容"
           }
         },
-        "required": ["task_id", "content"]
+        "required": [
+          "task_id",
+          "content"
+        ]
       }
     },
     {
@@ -308,7 +373,10 @@
             "description": "任务摘要"
           }
         },
-        "required": ["task_id", "summary"]
+        "required": [
+          "task_id",
+          "summary"
+        ]
       }
     },
     {
@@ -320,14 +388,22 @@
           "category": {
             "type": "string",
             "description": "分类",
-            "enum": ["CEO偏好", "方法论", "避坑指南", "成功案例"]
+            "enum": [
+              "CEO偏好",
+              "方法论",
+              "避坑指南",
+              "成功案例"
+            ]
           },
           "content": {
             "type": "string",
             "description": "归档内容"
           }
         },
-        "required": ["category", "content"]
+        "required": [
+          "category",
+          "content"
+        ]
       }
     },
     {
@@ -341,7 +417,9 @@
             "description": "任务ID"
           }
         },
-        "required": ["task_id"]
+        "required": [
+          "task_id"
+        ]
       }
     },
     {
@@ -363,7 +441,9 @@
             "description": "agent ID，如 ceo / coo / strategist / tech"
           }
         },
-        "required": ["agent_id"]
+        "required": [
+          "agent_id"
+        ]
       }
     },
     {
@@ -379,7 +459,14 @@
           "status": {
             "type": "string",
             "description": "agent 状态",
-            "enum": ["idle", "running", "waiting", "blocked", "completed", "offline"]
+            "enum": [
+              "idle",
+              "running",
+              "waiting",
+              "blocked",
+              "completed",
+              "offline"
+            ]
           },
           "task_id": {
             "type": "string",
@@ -416,7 +503,10 @@
             "description": "派发方 agent ID，如 ceo"
           }
         },
-        "required": ["agent_id", "status"]
+        "required": [
+          "agent_id",
+          "status"
+        ]
       }
     },
     {
@@ -454,7 +544,12 @@
             "description": "是否派发后直接进入 running"
           }
         },
-        "required": ["from_agent", "to_agent", "title", "brief"]
+        "required": [
+          "from_agent",
+          "to_agent",
+          "title",
+          "brief"
+        ]
       }
     },
     {
@@ -489,7 +584,9 @@
             "description": "派发任务 ID，如 A001"
           }
         },
-        "required": ["assignment_id"]
+        "required": [
+          "assignment_id"
+        ]
       }
     },
     {
@@ -505,7 +602,11 @@
           "source": {
             "type": "string",
             "description": "模型来源",
-            "enum": ["default", "platform_default", "custom_api"]
+            "enum": [
+              "default",
+              "platform_default",
+              "custom_api"
+            ]
           },
           "provider": {
             "type": "string",
@@ -536,7 +637,10 @@
             "description": "附加请求头"
           }
         },
-        "required": ["agent_id", "source"]
+        "required": [
+          "agent_id",
+          "source"
+        ]
       }
     },
     {
@@ -550,7 +654,9 @@
             "description": "agent ID"
           }
         },
-        "required": ["agent_id"]
+        "required": [
+          "agent_id"
+        ]
       }
     },
     {

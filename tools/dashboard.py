@@ -15,7 +15,7 @@ import logging
 import mimetypes
 import traceback
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -120,7 +120,7 @@ def _recent_events(limit: int = 14) -> List[Dict]:
         except OSError:
             continue
 
-    events.sort(key=lambda item: item.get("timestamp", ""), reverse=True)
+    events.sort(key=lambda item: item.get("timestamp") or "", reverse=True)
     return events[:limit]
 
 
@@ -133,7 +133,7 @@ def build_summary() -> Dict:
     assignments = list_assignments()
     orchestration = build_orchestration_snapshot(tasks)
 
-    tasks.sort(key=lambda item: item.get("updated_at", item.get("created_at", "")), reverse=True)
+    tasks.sort(key=lambda item: item.get("updated_at") or item.get("created_at") or "", reverse=True)
     task_map = {task["task_id"]: task for task in tasks if task.get("task_id")}
     assignment_map = {assignment["assignment_id"]: assignment for assignment in assignments}
 
@@ -294,9 +294,152 @@ def build_summary() -> Dict:
         "orchestration": orchestration,
         "agents": enriched_agents,
         "tasks": task_cards,
+        "decisions": sorted(
+            decisions,
+            key=lambda item: item.get("updated_at") or item.get("created_at") or "",
+            reverse=True
+        )[:40],
+        "risks": sorted(
+            risks,
+            key=lambda item: (item.get("level") or 0, item.get("updated_at") or ""),
+            reverse=True
+        )[:40],
         "assignments": assignments[:16],
         "events": _recent_events()
     }
+
+
+# ==================== 周报生成 ====================
+
+def build_weekly_report(days: int = 7) -> str:
+    """把近 N 天的任务、决策、风险、日志蒸馏成一份 Markdown 周报。"""
+    config = get_config()
+    now = datetime.now()
+    since = now - timedelta(days=days)
+    since_str = since.isoformat()
+
+    tasks = _load_entities("tasks", "tasks_dir")
+    decisions = _load_entities("decisions", "decisions_dir")
+    risks = _load_entities("risks", "risks_dir")
+    events = _recent_events(300)
+
+    def _in_window(item: Dict, key: str = "updated_at") -> bool:
+        raw = item.get(key) or item.get("created_at") or ""
+        try:
+            return datetime.fromisoformat(raw) >= since
+        except (TypeError, ValueError):
+            return False
+
+    active_states = {"created", "assessed", "in_strategy", "in_execution", "in_debate", "blocked", "escalated"}
+    completed = [t for t in tasks if t.get("state") == "completed" and _in_window(t)]
+    in_progress = [t for t in tasks if t.get("state") in active_states]
+    overdue = [t for t in tasks if t.get("sla_status") not in (None, "正常") and t.get("state") in active_states]
+    week_decisions = [d for d in decisions if _in_window(d)]
+    high_risks = [r for r in risks if (r.get("level") or 0) >= 4 and r.get("status") != "已缓解"]
+
+    lines = [
+        f"# OPC 作战周报（{since.strftime('%Y-%m-%d')} ~ {now.strftime('%Y-%m-%d')}）",
+        "",
+        f"> 生成时间：{now.strftime('%Y-%m-%d %H:%M')} · 覆盖近 {days} 天",
+        "",
+        "## 一、总览",
+        "",
+        f"- 任务总数 {len(tasks)}：进行中 {len(in_progress)}，本周完成 {len(completed)}，超期在办 {len(overdue)}",
+        f"- 决策履历：本周新增/更新 {len(week_decisions)} 条，累计 {len(decisions)} 条",
+        f"- 风险台账：累计 {len(risks)} 条，其中高危未缓解 {len(high_risks)} 条",
+        "",
+    ]
+
+    lines.append("## 二、本周完成任务")
+    if completed:
+        for task in completed:
+            lines.append(f"- **{task.get('task_id')} {task.get('title')}**（{task.get('level') or '未定级'}，决策 {task.get('decision_count', 0)} 条）")
+    else:
+        lines.append("- 本周无完成任务")
+    lines.append("")
+
+    lines.append("## 三、在办任务")
+    if in_progress:
+        for task in in_progress:
+            lines.append(
+                f"- **{task.get('task_id')} {task.get('title')}**：{task.get('state')}，"
+                f"进度 {task.get('progress', 0)}%，更新于 {(task.get('updated_at') or '')[:16]}"
+            )
+    else:
+        lines.append("- 当前无在办任务")
+    lines.append("")
+
+    lines.append("## 四、决策履历")
+    if week_decisions:
+        for d in week_decisions:
+            result = d.get("result")
+            result_text = result.get("outcome") if isinstance(result, dict) else "待回填"
+            lines.append(f"- **#{d.get('decision_id')} {d.get('title')}**（任务 {d.get('task_id')}）：选定「{d.get('chosen')}」，结果 {result_text}")
+            for assumption in d.get("assumptions", []):
+                mark = {"验证": "✅", "证伪": "❌", "部分验证": "◐"}.get(assumption.get("status"), "▫️")
+                lines.append(f"  - {mark} 假设{assumption.get('id')}：{assumption.get('description')}（{assumption.get('status')}）")
+    else:
+        lines.append("- 本周无决策动态")
+    lines.append("")
+
+    lines.append("## 五、风险台账")
+    if high_risks or risks:
+        for risk in (high_risks + [r for r in risks if r not in high_risks])[:12]:
+            alert = "⚠️" if (risk.get("level") or 0) >= 4 else "·"
+            lines.append(
+                f"- {alert} **{risk.get('risk_id')} {risk.get('name')}**（任务 {risk.get('task_id')}）："
+                f"等级 {risk.get('level')}，{risk.get('status')}"
+                + (f"，预案：{risk.get('mitigation')}" if risk.get("mitigation") else "")
+            )
+    else:
+        lines.append("- 暂无风险记录")
+    lines.append("")
+
+    lines.append("## 六、需要关注的信号")
+    signals = []
+    if overdue:
+        signals.extend(f"任务 {t.get('task_id')} {t.get('title')} SLA {t.get('sla_status')}" for t in overdue)
+    if high_risks:
+        signals.extend(f"高危风险未缓解：{r.get('risk_id')} {r.get('name')}" for r in high_risks)
+    falsified = [
+        (d, a)
+        for d in week_decisions
+        for a in d.get("assumptions", [])
+        if a.get("status") == "证伪"
+    ]
+    for d, a in falsified[:5]:
+        signals.append(f"决策 #{d.get('decision_id')} 假设{a.get('id')}已证伪，需重审")
+    if signals:
+        for signal in signals[:10]:
+            lines.append(f"- ⚠️ {signal}")
+    else:
+        lines.append("- 无异常信号，各战线正常")
+    lines.append("")
+
+    lines.append("## 七、近期大事记")
+    for event in events[:10]:
+        details = event.get("details") or {}
+        entity = event.get("entity_id") or "-"
+        message = details.get("message") or details.get("title") or details.get("status") or ""
+        lines.append(
+            f"- {(event.get('timestamp') or '')[:16]} {entity} {eventOperationLabel(event.get('operation'))} {message}".rstrip()
+        )
+
+    return "\n".join(lines) + "\n"
+
+
+def eventOperationLabel(operation) -> str:
+    mapping = {
+        "create": "创建",
+        "assess": "任务定级",
+        "transition": "状态流转",
+        "progress": "进度上报",
+        "escalate": "自动升级",
+        "status": "状态更新",
+        "set_model": "模型切换",
+        "dispatch": "任务派发",
+    }
+    return mapping.get(operation, operation or "记录")
 
 
 def export_summary(output_path: Path) -> Path:
@@ -357,7 +500,35 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(content)
 
+    def _check_request_origin(self) -> bool:
+        """校验 Host 与 Origin，挡住跨站简单请求和 DNS rebinding。
+
+        dashboard 无认证，写接口若不校验来源，用户浏览器里的恶意网页
+        可以用 text/plain 简单请求（无 preflight）驱动本机看板改状态。
+        """
+        host = (self.headers.get("Host") or "").split(":")[0]
+        allowed_hosts = {"127.0.0.1", "localhost", "::1"}
+        bound_host = (self.server.server_address[0] if hasattr(self.server, "server_address") else "") or ""
+        if bound_host:
+            allowed_hosts.add(bound_host)
+        if host not in allowed_hosts:
+            self._send_json({"success": False, "error": "forbidden host"}, status=403)
+            return False
+
+        origin = self.headers.get("Origin")
+        if origin:
+            parsed = urlparse(origin)
+            if parsed.hostname not in allowed_hosts:
+                self._send_json({"success": False, "error": "forbidden origin"}, status=403)
+                return False
+        return True
+
     def _read_json(self) -> Dict:
+        content_type = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if content_type and content_type != "application/json":
+            self._send_json({"success": False, "error": "content-type must be application/json"}, status=415)
+            raise ValueError("bad content-type")
+
         length = int(self.headers.get("Content-Length", "0") or 0)
         raw = self.rfile.read(length) if length > 0 else b"{}"
         if not raw:
@@ -376,8 +547,33 @@ class DashboardHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
 
+        if path.startswith("/api/") and not self._check_request_origin():
+            return
+
         if path == "/api/summary":
             self._send_json(build_summary())
+            return
+
+        if path == "/api/events":
+            from urllib.parse import parse_qs
+            qs = parse_qs(parsed.query)
+            try:
+                limit = int(qs.get("limit", ["200"])[0])
+            except ValueError:
+                limit = 200
+            limit = max(1, min(limit, 500))
+            self._send_json({"success": True, "events": _recent_events(limit)})
+            return
+
+        if path == "/api/report/weekly":
+            from urllib.parse import parse_qs
+            qs = parse_qs(parsed.query)
+            try:
+                days = int(qs.get("days", ["7"])[0])
+            except ValueError:
+                days = 7
+            days = max(1, min(days, 90))
+            self._send_json({"success": True, "markdown": build_weekly_report(days), "generated_at": datetime.now().isoformat()})
             return
 
         if path == "/api/health":
@@ -396,6 +592,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self._send_file(candidate)
 
     def do_POST(self):
+        if not self._check_request_origin():
+            return
+
         parsed = urlparse(self.path)
         path = parsed.path
         parts = [part for part in path.split("/") if part]
@@ -403,6 +602,135 @@ class DashboardHandler(BaseHTTPRequestHandler):
         try:
             payload = self._read_json()
         except ValueError:
+            return
+
+        try:
+            self._route_post(path, parts, payload)
+        except ValueError:
+            self._send_json({"success": False, "error": "invalid parameter"}, status=400)
+
+    def _route_post(self, path: str, parts: list, payload: Dict):
+        def _finish(result, error, extra_key: str, status=400):
+            if error:
+                self._send_json({"success": False, "error": error}, status=status)
+            else:
+                self._send_json({"success": True, extra_key: result, "summary": build_summary()})
+
+        # ==================== 任务作战台 ====================
+
+        if path == "/api/tasks/create":
+            from task_flow import create_task
+            result, error = _safe_call(
+                create_task,
+                title=payload.get("title"),
+                ceo_input=payload.get("ceo_input") or payload.get("title") or ""
+            )
+            _finish(result, error, "task_id")
+            return
+
+        if path == "/api/tasks/assess":
+            from task_flow import assess_task
+            result, error = _safe_call(
+                assess_task,
+                task_id=payload.get("task_id"),
+                level=payload.get("level"),
+                reason=payload.get("reason") or "看板定级",
+                actor=payload.get("actor") or "作战台"
+            )
+            _finish(result, error, "task_id")
+            return
+
+        if path == "/api/tasks/transition":
+            from task_flow import transition_state
+            result, error = _safe_call(
+                transition_state,
+                task_id=payload.get("task_id"),
+                to_state=payload.get("to"),
+                actor=payload.get("actor") or "作战台"
+            )
+            _finish(result, error, "task_id")
+            return
+
+        if path == "/api/tasks/progress":
+            from task_flow import report_progress
+            result, error = _safe_call(
+                report_progress,
+                task_id=payload.get("task_id"),
+                message=payload.get("message") or "看板上报进度",
+                progress=_coerce_optional_int(payload.get("progress")) or 0,
+                agent_id=payload.get("agent_id") or None
+            )
+            _finish(result, error, "task_id")
+            return
+
+        # ==================== 决策履历 ====================
+
+        if path == "/api/decisions/create":
+            from decision_log import create_decision
+            result, error = _safe_call(
+                create_decision,
+                task_id=payload.get("task_id"),
+                decision_id=payload.get("decision_id") or None,
+                title=payload.get("title"),
+                options=payload.get("options") or "",
+                chosen=payload.get("chosen") or "",
+                reason=payload.get("reason") or "",
+                assumptions=payload.get("assumptions") or ""
+            )
+            _finish(result, error, "decision")
+            return
+
+        if path == "/api/decisions/assumption":
+            from decision_log import update_assumption
+            result, error = _safe_call(
+                update_assumption,
+                decision_id=payload.get("decision_id"),
+                assumption_id=_coerce_optional_int(payload.get("assumption_id")),
+                status=payload.get("status"),
+                actual=payload.get("actual") or None,
+                trigger_review=bool(payload.get("trigger_review")),
+                task_id=payload.get("task_id") or None
+            )
+            _finish(result, error, "decision")
+            return
+
+        if path == "/api/decisions/backfill":
+            from decision_log import backfill_result
+            result, error = _safe_call(
+                backfill_result,
+                decision_id=payload.get("decision_id"),
+                result=payload.get("result"),
+                metrics=payload.get("metrics") or None,
+                lessons=payload.get("lessons") or None,
+                task_id=payload.get("task_id") or None
+            )
+            _finish(result, error, "decision")
+            return
+
+        # ==================== 风险台账 ====================
+
+        if path == "/api/risks/assess":
+            from risk_score import assess_risk
+            result, error = _safe_call(
+                assess_risk,
+                task_id=payload.get("task_id"),
+                risk_name=payload.get("risk_name"),
+                probability=_coerce_optional_int(payload.get("probability")) or 3,
+                impact=_coerce_optional_int(payload.get("impact")) or 3,
+                mitigation=payload.get("mitigation") or None
+            )
+            _finish(result, error, "risk")
+            return
+
+        if path == "/api/risks/update":
+            from risk_score import update_risk
+            result, error = _safe_call(
+                update_risk,
+                risk_id=payload.get("risk_id"),
+                status=payload.get("status"),
+                actual_impact=_coerce_optional_int(payload.get("actual_impact"))
+            )
+            _finish(result, error, "risk")
             return
 
         if path == "/api/dispatch":
@@ -504,8 +832,54 @@ class DashboardHandler(BaseHTTPRequestHandler):
         return
 
 
+def _sla_patrol_loop(interval_seconds: int = 60):
+    """后台 SLA 巡检：周期性对非终态任务跑 check-sla，超期自动升级。
+
+    升级走 task_flow.check_sla 的状态机白名单，动作会写操作日志，
+    看板事件流和周报自然可见。features.sla_patrol_enabled=false 可关。
+    """
+    import threading
+    import time as _time
+
+    def _loop():
+        from config import get_config as _get_config
+        from storage import get_storage as _get_storage
+        from task_flow import TERMINAL_STATES, check_sla
+
+        while True:
+            _time.sleep(interval_seconds)
+            try:
+                config = _get_config()
+                if not config.get("features.sla_check_enabled", True):
+                    continue
+                if config.get("features.sla_patrol_enabled", True) is False:
+                    continue
+                backend = config.get("storage.backend", "file")
+                storage = _get_storage("tasks", {
+                    "backend": backend,
+                    "base_dir": config.get_path("tasks_dir")
+                })
+                for key in storage.list("*"):
+                    task = storage.load(key)
+                    if not task or task.get("state") in TERMINAL_STATES:
+                        continue
+                    try:
+                        check_sla(task.get("task_id") or key)
+                    except SystemExit:
+                        continue
+                    except Exception:  # pragma: no cover - 单任务异常不阻断巡检
+                        logger.exception("SLA 巡检任务 %s 失败", key)
+            except Exception:  # pragma: no cover - 巡检整体异常下轮重试
+                logger.exception("SLA 巡检轮次失败")
+
+    thread = threading.Thread(target=_loop, name="sla-patrol", daemon=True)
+    thread.start()
+    return thread
+
+
 def serve_dashboard(host: str, port: int):
     server = ThreadingHTTPServer((host, port), DashboardHandler)
+    _sla_patrol_loop()
     print(f"OPC Dashboard listening on http://{host}:{port}")
     try:
         server.serve_forever()
@@ -529,6 +903,10 @@ def main():
     serve_parser.add_argument("--host", help="监听地址")
     serve_parser.add_argument("--port", type=int, help="监听端口")
 
+    report_parser = subparsers.add_parser("report", help="生成作战周报 Markdown")
+    report_parser.add_argument("--days", type=int, default=7, help="统计周期天数（默认 7）")
+    report_parser.add_argument("--output", help="输出路径（默认打印到 stdout）")
+
     args = parser.parse_args()
     config = get_config()
 
@@ -551,6 +929,19 @@ def main():
             host=args.host or config.get("dashboard.host", "127.0.0.1"),
             port=args.port or int(config.get("dashboard.port", 8765))
         )
+    elif args.command == "report":
+        markdown = build_weekly_report(days=max(1, min(args.days, 90)))
+        if args.output:
+            output = Path(args.output)
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(markdown, encoding="utf-8")
+            print(json.dumps({
+                "success": True,
+                "output": str(output),
+                "generated_at": datetime.now().isoformat()
+            }, ensure_ascii=False))
+        else:
+            print(markdown)
     else:
         parser.print_help()
 

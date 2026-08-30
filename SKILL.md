@@ -1,4 +1,4 @@
-# OPC公司Agent团队 v4.8.1 (Universal Edition)
+# OPC公司Agent团队 v4.8.2 (Universal Edition)
 
 **这是一个跨平台通用的主从 Agent 协作框架。**
 
@@ -550,11 +550,13 @@ python3 /path/to/opc-team/tools/task_flow.py create ...
 
 ## 八、版本信息
 
-- **版本**: v4.8.1 Universal Edition
-- **发布日期**: 2026-07-31
+- **版本**: v4.8.2 Universal Edition
+- **发布日期**: 2026-08-30
 - **兼容平台**: Claude Code / OpenClaw / Cursor / Windsurf / 通用 CLI
 - **依赖**: Python 3.9+
 - **License**: MIT
+
+**v4.8.2 更新**：①全面安全加固——持久化原子写、ID 计数器自愈、task-id 白名单校验、dashboard CSRF 防护、决策/风险/记忆并发锁、sqlite LIKE 转义、check-sla 走状态机白名单；②看板升级为「极光作战室」——aurora-mesh 视觉、21 角色卡通形象、雷达指挥大屏、微镜头监视画面；③新增「作战台」——任务看板（建任务/定级/流转/进度）、决策履历（假设验证/回填）、风险台账、作战周报（`dashboard.py report`）；④SLA 自动巡检与作战日志明细/筛选。测试 93 → 108 条。
 
 **v4.8.1 更新**：安装器自测使用隔离配置，不再把测试任务、计数器、agent 状态、MEMORY 或日志写入真实目录；公开版本源统一为 4.8.1。
 

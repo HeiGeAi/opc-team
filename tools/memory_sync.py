@@ -19,17 +19,31 @@ from typing import Optional, Dict, List
 import argparse
 
 from config import get_config
-from runtime import emit_json, emit_error, require_writable, log_operation
+from runtime import (
+    emit_json, emit_error, require_writable, log_operation,
+    atomic_write_text, operation_lock, validate_id
+)
 from storage import get_storage
 
 
 # ==================== 工具函数 ====================
+
+def _sanitize_memory_text(text: str) -> str:
+    """压平换行，防止用户可控文本在 MEMORY.md 里注入 Markdown 结构。"""
+    import re as _re
+    return _re.sub(r"[\r\n]+", " ", str(text))
+
 
 def get_memory_dir() -> Path:
     """获取记忆目录"""
     memory_dir = get_config().get_path("memory_dir")
     memory_dir.mkdir(parents=True, exist_ok=True)
     return memory_dir
+
+
+def _memory_lock():
+    """L1/L2/MEMORY.md 是跨任务共享文件，读写统一走 data_dir 级锁。"""
+    return operation_lock(get_config().get_path("data_dir") / ".memory.lock")
 
 
 def get_memory_file() -> Path:
@@ -39,24 +53,29 @@ def get_memory_file() -> Path:
 
 def load_l0_memory(task_id: str) -> List[str]:
     """加载 L0 即时记忆"""
+    task_id = validate_id(task_id, "task-id")
     l0_file = get_memory_dir() / f"L0_{task_id}.json"
     if not l0_file.exists():
         return []
 
-    with open(l0_file, "r", encoding="utf-8") as f:
-        data = json.load(f)
-        return data.get("entries", [])
+    try:
+        with open(l0_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except json.JSONDecodeError:
+        emit_error(f"L0 记忆文件损坏，请手动修复或删除: {l0_file}")
+        return []
+    return data.get("entries", []) if isinstance(data, dict) else []
 
 
 def save_l0_memory(task_id: str, entries: List[str]):
     """保存 L0 即时记忆"""
+    task_id = validate_id(task_id, "task-id")
     l0_file = get_memory_dir() / f"L0_{task_id}.json"
-    with open(l0_file, "w", encoding="utf-8") as f:
-        json.dump({
-            "task_id": task_id,
-            "entries": entries,
-            "updated_at": datetime.now().isoformat()
-        }, f, ensure_ascii=False, indent=2)
+    atomic_write_text(l0_file, json.dumps({
+        "task_id": task_id,
+        "entries": entries,
+        "updated_at": datetime.now().isoformat()
+    }, ensure_ascii=False, indent=2))
 
 
 def load_l1_memory() -> Dict:
@@ -65,15 +84,19 @@ def load_l1_memory() -> Dict:
     if not l1_file.exists():
         return {}
 
-    with open(l1_file, "r", encoding="utf-8") as f:
-        return json.load(f)
+    try:
+        with open(l1_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except json.JSONDecodeError:
+        emit_error(f"L1 记忆文件损坏，请手动修复或删除: {l1_file}")
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def save_l1_memory(l1_data: Dict):
     """保存 L1 短期记忆"""
     l1_file = get_memory_dir() / "L1_short_term.json"
-    with open(l1_file, "w", encoding="utf-8") as f:
-        json.dump(l1_data, f, ensure_ascii=False, indent=2)
+    atomic_write_text(l1_file, json.dumps(l1_data, ensure_ascii=False, indent=2))
 
 
 def load_l2_memory() -> Dict:
@@ -87,15 +110,24 @@ def load_l2_memory() -> Dict:
             "成功案例": []
         }
 
-    with open(l2_file, "r", encoding="utf-8") as f:
-        return json.load(f)
+    try:
+        with open(l2_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except json.JSONDecodeError:
+        emit_error(f"L2 记忆文件损坏，请手动修复或删除: {l2_file}")
+        return {}
+    return data if isinstance(data, dict) else {
+        "CEO偏好": [],
+        "方法论": [],
+        "避坑指南": [],
+        "成功案例": []
+    }
 
 
 def save_l2_memory(l2_data: Dict):
     """保存 L2 长期记忆"""
     l2_file = get_memory_dir() / "L2_long_term.json"
-    with open(l2_file, "w", encoding="utf-8") as f:
-        json.dump(l2_data, f, ensure_ascii=False, indent=2)
+    atomic_write_text(l2_file, json.dumps(l2_data, ensure_ascii=False, indent=2))
 
 
 def init_memory_system():
@@ -131,12 +163,14 @@ def write_l0(task_id: str, content: str):
     if not require_writable("写入L0"):
         return
 
-    entries = load_l0_memory(task_id)
-    entries.append({
-        "content": content,
-        "timestamp": datetime.now().isoformat()
-    })
-    save_l0_memory(task_id, entries)
+    task_id = validate_id(task_id, "task-id")
+    with operation_lock(get_memory_dir() / f".L0_{task_id}.lock"):
+        entries = load_l0_memory(task_id)
+        entries.append({
+            "content": content,
+            "timestamp": datetime.now().isoformat()
+        })
+        save_l0_memory(task_id, entries)
 
     log_operation("write_l0", f"L0_{task_id}", "memory", {"task_id": task_id})
 
@@ -145,23 +179,25 @@ def write_l0(task_id: str, content: str):
 
 def compress_to_l1(task_id: str, summary: str):
     """压缩提纯到 L1"""
+    task_id = validate_id(task_id, "task-id")
     if not require_writable("压缩到L1"):
         return
 
-    l1_data = load_l1_memory()
+    with _memory_lock():
+        l1_data = load_l1_memory()
 
-    l1_data[task_id] = {
-        "summary": summary,
-        "created_at": datetime.now().isoformat(),
-        "updated_at": datetime.now().isoformat()
-    }
+        l1_data[task_id] = {
+            "summary": summary,
+            "created_at": datetime.now().isoformat(),
+            "updated_at": datetime.now().isoformat()
+        }
 
-    save_l1_memory(l1_data)
+        save_l1_memory(l1_data)
 
-    # 清理 L0
-    l0_file = get_memory_dir() / f"L0_{task_id}.json"
-    if l0_file.exists():
-        l0_file.unlink()
+        # 清理 L0
+        l0_file = get_memory_dir() / f"L0_{task_id}.json"
+        if l0_file.exists():
+            l0_file.unlink()
 
     log_operation("compress_to_l1", f"L1_{task_id}", "memory", {"task_id": task_id})
 
@@ -178,14 +214,15 @@ def archive_to_l2(category: str, content: str):
     if not require_writable("归档到L2"):
         return
 
-    l2_data = load_l2_memory()
+    with _memory_lock():
+        l2_data = load_l2_memory()
 
-    l2_data[category].append({
-        "content": content,
-        "archived_at": datetime.now().isoformat()
-    })
+        l2_data[category].append({
+            "content": content,
+            "archived_at": datetime.now().isoformat()
+        })
 
-    save_l2_memory(l2_data)
+        save_l2_memory(l2_data)
     log_operation("archive_to_l2", f"L2_{category}", "memory", {"category": category})
 
     emit_json(True, level="L2", category=category, message=f"已归档到 L2 长期记忆 - {category}")
@@ -225,8 +262,9 @@ def build_memory_entry(task_id: str) -> str:
 
     决策履历通过 storage 抽象读取，文件后端与 SQLite 后端行为一致。
     """
+    task_id = validate_id(task_id, "task-id")
     l1_data = load_l1_memory()
-    task_summary = l1_data.get(task_id, {}).get("summary", "无摘要")
+    task_summary = _sanitize_memory_text(l1_data.get(task_id, {}).get("summary", "无摘要") if isinstance(l1_data.get(task_id), dict) else "无摘要")
 
     config = get_config()
     backend = config.get("storage.backend", "file")
@@ -236,7 +274,10 @@ def build_memory_entry(task_id: str) -> str:
     for key in sorted(storage.list(f"{task_id}_*")):
         dec = storage.load(key)
         if dec:
-            decisions.append(f"- 决策 #{dec['decision_id']}: {dec['title']} → {dec['chosen']}")
+            decisions.append(
+                f"- 决策 #{dec.get('decision_id')}: "
+                f"{_sanitize_memory_text(dec.get('title', ''))} → {_sanitize_memory_text(dec.get('chosen', ''))}"
+            )
 
     entry = f"## 任务 {task_id} ({datetime.now().strftime('%Y-%m-%d')})\n\n"
     entry += f"**摘要**: {task_summary}\n"
@@ -253,27 +294,30 @@ def write_memory_entry(task_id: str) -> Dict:
 
     返回结果字典，不输出 JSON。供 task_flow 等调用方内嵌结果使用。
     """
+    task_id = validate_id(task_id, "task-id")
     memory_file = get_memory_file()
     memory_file.parent.mkdir(parents=True, exist_ok=True)
 
     entry = build_memory_entry(task_id)
-    content = memory_file.read_text(encoding="utf-8") if memory_file.exists() else ""
 
-    # 匹配同一任务的旧条目：从 "## 任务 {task_id} (" 到下一个 "## " 标题或文件结尾。
-    pattern = re.compile(
-        rf"^## 任务 {re.escape(task_id)} \(.*?(?=^## |\Z)",
-        re.MULTILINE | re.DOTALL
-    )
-    replaced = bool(pattern.search(content))
+    with _memory_lock():
+        content = memory_file.read_text(encoding="utf-8") if memory_file.exists() else ""
 
-    if replaced:
-        content = pattern.sub(lambda _m: entry + "\n", content, count=1)
-    else:
-        if content and not content.endswith("\n"):
-            content += "\n"
-        content += "\n" + entry
+        # 匹配同一任务的旧条目：从 "## 任务 {task_id} (" 到下一个 "## " 标题或文件结尾。
+        pattern = re.compile(
+            rf"^## 任务 {re.escape(task_id)} \(.*?(?=^## |\Z)",
+            re.MULTILINE | re.DOTALL
+        )
+        replaced = bool(pattern.search(content))
 
-    memory_file.write_text(content, encoding="utf-8")
+        if replaced:
+            content = pattern.sub(lambda _m: entry + "\n", content, count=1)
+        else:
+            if content and not content.endswith("\n"):
+                content += "\n"
+            content += "\n" + entry
+
+        atomic_write_text(memory_file, content)
 
     log_operation("sync_to_memory_md", task_id, "memory", {"task_id": task_id, "replaced": replaced})
 
