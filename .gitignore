@@ -43,3 +43,4 @@ test_*.json
 # Local preview artifacts
 .playwright-cli/
 output/
+.venv/
