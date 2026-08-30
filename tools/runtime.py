@@ -171,42 +171,42 @@ def reserve_id(prefix: str, counter_type: str) -> str:
     """
     原子方式预留 ID，避免并发冲突。
 
-    双层锁：
+    三层保障：
     - 进程内：threading.Lock 保证同一进程多线程串行。
-    - 进程间：fcntl.flock / filelock 保证多进程串行。
-    单独靠文件锁不够，因为 flock 的同进程多 FD 语义在 macOS / Python 3.9
-    下表现不一致，会造成 ID 撞号（见 CI #1 失败）。
-
-    所有读-改-写包括初始化必须在锁内完成，否则未初始化的线程会用 "0"
-    覆盖已被其他线程推进的计数器。
+    - 进程间：flock 加在独立的 .lock sidecar 上（数据文件本身会被原子
+      替换，锁在会被换掉的 inode 上等于没锁）。
+    - 落盘：锁内 atomic_write_text 原子替换，崩溃不会留半截计数器；
+      计数器丢失时按现有实体重建序号，避免 ID 回退重号覆盖旧记录。
     """
     counter_file = get_counter_path(counter_type)
+    lock_path = Path(str(counter_file) + ".lock")
 
     with _get_counter_thread_lock(counter_type):
-        # 以 a+ 模式打开：文件不存在则创建，存在则保留内容，FD 起始在末尾。
-        # seek(0) 之后按 r+ 的方式读-改-写。
-        with open(counter_file, "a+", encoding="utf-8") as f:
-            lock_file(f)
+        with open(lock_path, "a+", encoding="utf-8") as lock_f:
+            lock_file(lock_f)
             try:
-                f.seek(0)
-                raw = f.read().strip()
+                current = 0
+                raw = counter_file.read_text(encoding="utf-8").strip() if counter_file.exists() else ""
                 try:
-                    current = int(raw) if raw else 0
+                    # 文件缺失或内容为空同样走恢复：发号不能只信计数器文件
+                    current = int(raw) if raw else _recover_counter_value(counter_type)
                 except ValueError:
-                    # 计数器文件损坏（历史非原子写残留半截内容）：从 0 重建前
-                    # 先扫描已有实体取最大序号，避免 ID 回退重号覆盖旧记录。
                     current = _recover_counter_value(counter_type)
                 next_id = current + 1
+                atomic_write_text(counter_file, str(next_id))
             finally:
-                unlock_file(f)
-        # 计数器落盘走原子替换，避免 truncate 后崩溃留下空/半截文件。
-        atomic_write_text(counter_file, str(next_id))
+                unlock_file(lock_f)
 
     return f"{prefix}{next_id:03d}"
 
 
 def _recover_counter_value(counter_type: str) -> int:
-    """按计数器类型扫描对应目录里的现有 ID，返回已用的最大序号。"""
+    """按计数器类型扫描现有实体，返回已用的最大序号。
+
+    tasks/assignments 的存储键是纯 ID（T001.json），decisions/risks 的键
+    是 {task_id}_{id}（T001_D001.json），两种形状都要扫；sqlite 后端数据
+    在 opc.db 里，同样要查。
+    """
     config = get_config()
     dir_key = {
         "tasks": "tasks_dir",
@@ -217,18 +217,46 @@ def _recover_counter_value(counter_type: str) -> int:
     prefix = {"tasks": "T", "decisions": "D", "risks": "R", "assignments": "A"}.get(counter_type, "")
     if not dir_key:
         return 0
+
+    # 形状一：T001.json；形状二：T001_D001.json（键带任务前缀）
+    stem_pattern = re.compile(rf"^(?:[A-Za-z0-9_-]+_)?{prefix}(\d+)$")
+    max_seq = 0
+
     try:
         target_dir = config.get_path(dir_key)
     except ValueError:
-        return 0
-    if not target_dir.exists():
-        return 0
+        target_dir = None
+    if target_dir and target_dir.exists():
+        for path in target_dir.rglob("*.json"):
+            match = stem_pattern.match(path.stem)
+            if match:
+                max_seq = max(max_seq, int(match.group(1)))
 
-    max_seq = 0
-    for path in target_dir.rglob("*.json"):
-        match = re.match(rf"^{prefix}(\d+)$", path.stem)
-        if match:
-            max_seq = max(max_seq, int(match.group(1)))
+    # sqlite 后端：从 opc.db 的对应 namespace 里扫键
+    try:
+        backend = config.get("storage.backend", "file")
+    except Exception:
+        backend = "file"
+    if backend == "sqlite":
+        import sqlite3
+        db_path = config.get_path("data_dir") / "opc.db"
+        if db_path.exists():
+            try:
+                conn = sqlite3.connect(db_path)
+                rows = conn.execute(
+                    "SELECT key FROM opc_data WHERE key LIKE ?",
+                    (f"{counter_type}::%",)
+                ).fetchall()
+                conn.close()
+                for (key,) in rows:
+                    bare = key.split("::", 1)[1] if "::" in key else key
+                    tail = bare.rsplit("_", 1)[-1] if "_" in bare else bare
+                    match = re.match(rf"^{prefix}(\d+)$", tail)
+                    if match:
+                        max_seq = max(max_seq, int(match.group(1)))
+            except sqlite3.Error:
+                pass
+
     return max_seq
 
 

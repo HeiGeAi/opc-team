@@ -1366,6 +1366,259 @@
       box-shadow: 0 0 40px rgba(52, 211, 153, 0.28);
     }
 
+    /* ===================== 作战台 ===================== */
+
+    .ops-tabs { display: flex; gap: var(--sp-sm); flex-wrap: wrap; }
+    .ops-tab {
+      background: rgba(10, 11, 18, 0.6);
+      border: 1px solid var(--hairline);
+      border-radius: 9999px;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 1.6px;
+      padding: 5px 16px;
+      transition: all .2s ease;
+    }
+    .ops-tab:hover { color: var(--ink); border-color: rgba(125, 211, 252, 0.4); }
+    .ops-tab.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--on-primary);
+      box-shadow: 0 0 24px rgba(52, 211, 153, 0.3);
+    }
+
+    .ops-panel { margin-top: var(--sp-lg); }
+    .ops-view { margin-top: var(--sp-md); }
+
+    .mini-btn {
+      width: auto;
+      background: rgba(10, 11, 18, 0.7);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 6px;
+      color: var(--accent);
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.8px;
+      padding: 4px 10px;
+      white-space: nowrap;
+      transition: all .15s ease;
+    }
+    .mini-btn:hover { border-color: var(--accent); }
+    .mini-btn.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--on-primary);
+    }
+    .mini-btn.warn { border-color: rgba(251, 191, 36, 0.5); color: var(--alert); }
+    .mini-select, .mini-input {
+      width: auto;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ink);
+      background: rgba(10, 11, 18, 0.8);
+      border: 1px solid var(--hairline);
+      border-radius: 6px;
+      padding: 4px 8px;
+      outline: none;
+    }
+    .mini-select:focus, .mini-input:focus { border-color: var(--accent); }
+    .mini-input.wide { width: 200px; }
+
+    /* 任务看板 */
+    .kanban { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--sp-md); }
+    .kanban-col {
+      background: rgba(10, 11, 18, 0.5);
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-md);
+      padding: var(--sp-md);
+      min-width: 0;
+    }
+    .kanban-col-title {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding-bottom: var(--sp-sm);
+      border-bottom: 1px solid var(--hairline);
+      margin-bottom: var(--sp-sm);
+      display: flex;
+      justify-content: space-between;
+    }
+    .kanban-cards { display: grid; gap: var(--sp-sm); }
+    .task-card {
+      background: var(--glass);
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-md);
+      padding: var(--sp-sm) var(--sp-md);
+      min-width: 0;
+    }
+    .task-card .t-title {
+      font-family: var(--display);
+      font-size: 13px;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .task-card .t-id {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 0.8px;
+    }
+    .task-actions { display: flex; flex-wrap: wrap; gap: var(--sp-xs); align-items: center; margin-top: var(--sp-sm); }
+    .new-task-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--sp-sm);
+      align-items: center;
+      padding: var(--sp-md);
+      border: 1px dashed var(--hairline);
+      border-radius: var(--r-md);
+      margin-bottom: var(--sp-md);
+    }
+    .level-chip {
+      font-family: var(--mono);
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 1px;
+      padding: 1px 7px;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: var(--accent);
+      white-space: nowrap;
+    }
+
+    /* 决策卡片 */
+    .ops-list { display: grid; gap: var(--sp-md); }
+    .decision-card, .risk-card {
+      background: var(--glass);
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-md);
+      padding: var(--sp-md);
+      min-width: 0;
+    }
+    .decision-head, .risk-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: var(--sp-sm);
+      flex-wrap: wrap;
+      margin-bottom: var(--sp-sm);
+    }
+    .decision-head strong { font-family: var(--display); font-size: 14px; font-weight: 600; }
+    .decision-meta, .risk-meta {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 0.8px;
+    }
+    .chosen-line {
+      font-size: 12px;
+      color: var(--ink);
+      margin-bottom: var(--sp-sm);
+    }
+    .chosen-line em {
+      font-style: normal;
+      color: var(--primary);
+      font-weight: 600;
+    }
+    .assumption-row {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-sm);
+      padding: 5px 0;
+      border-top: 1px dashed var(--hairline);
+      font-size: 12px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+    .assumption-mark { font-family: var(--mono); flex: none; }
+    .assumption-row .a-desc { color: var(--ink); min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .assume-actions { display: flex; gap: 4px; flex: none; }
+    .backfill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--sp-xs);
+      align-items: center;
+      margin-top: var(--sp-sm);
+      padding-top: var(--sp-sm);
+      border-top: 1px solid var(--hairline);
+    }
+    .result-badge {
+      font-family: var(--mono);
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 1px;
+      padding: 1px 8px;
+      border-radius: 9999px;
+      border: 1px solid var(--hairline);
+      color: var(--muted);
+    }
+    .result-badge.ok { color: var(--on-primary); background: var(--primary); border-color: var(--primary); }
+    .result-badge.bad { color: var(--on-primary); background: var(--critical); border-color: var(--critical); }
+    .result-badge.partial { color: var(--on-primary); background: var(--alert); border-color: var(--alert); }
+
+    /* 风险 */
+    .risk-alert-bar {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-md);
+      background: rgba(251, 191, 36, 0.08);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      border-radius: var(--r-md);
+      padding: var(--sp-sm) var(--sp-md);
+      margin-bottom: var(--sp-md);
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--alert);
+      flex-wrap: wrap;
+    }
+    .risk-level-chip {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      padding: 2px 9px;
+      border-radius: 6px;
+      flex: none;
+    }
+    .risk-level-chip.l4, .risk-level-chip.l5 { background: rgba(251, 191, 36, 0.15); border: 1px solid rgba(251, 191, 36, 0.5); color: var(--alert); }
+    .risk-level-chip.l3 { background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.4); color: var(--accent); }
+    .risk-level-chip.l1, .risk-level-chip.l2 { background: var(--surface); border: 1px solid var(--hairline); color: var(--muted); }
+
+    /* 周报 */
+    .report-actions { display: flex; gap: var(--sp-sm); flex-wrap: wrap; margin-bottom: var(--sp-md); }
+    .report-preview {
+      margin: 0;
+      padding: var(--sp-md);
+      background: rgba(10, 11, 18, 0.8);
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-md);
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.7;
+      color: var(--ink);
+      overflow: auto;
+      max-height: 60vh;
+      white-space: pre-wrap;
+    }
+    .report-empty { padding: var(--sp-xl) 0; text-align: center; color: var(--muted); font-family: var(--mono); font-size: 12px; }
+
+    /* 日志筛选 */
+    .event-filters {
+      display: flex;
+      gap: var(--sp-sm);
+      align-items: center;
+      margin-bottom: var(--sp-sm);
+      flex-wrap: wrap;
+    }
+    .event-filters .mini-input { flex: 1; min-width: 120px; }
+
     /* ===================== 动效关停 ===================== */
 
     @media (prefers-reduced-motion: reduce) {
@@ -1476,9 +1729,36 @@
           </article>
         </div>
       </section>
-    </div>
+    <!-- 作战台：任务 / 决策 / 风险 / 周报 -->
+    <section class="panel section ops-panel" id="opsPanel">
+      <div class="section-head" style="margin-bottom: 0;">
+        <h2>作战台</h2>
+        <div class="ops-tabs">
+          <button type="button" class="ops-tab active" data-ops-tab="tasks">任务看板</button>
+          <button type="button" class="ops-tab" data-ops-tab="decisions">决策履历</button>
+          <button type="button" class="ops-tab" data-ops-tab="risks">风险台账</button>
+          <button type="button" class="ops-tab" data-ops-tab="report">作战周报</button>
+        </div>
+      </div>
+      <div id="opsTasks" class="ops-view"></div>
+      <div id="opsDecisions" class="ops-view" hidden></div>
+      <div id="opsRisks" class="ops-view" hidden></div>
+      <div id="opsReport" class="ops-view" hidden>
+        <div class="report-actions">
+          <span class="meta">PERIOD</span>
+          <select class="mini-select" id="reportDays">
+            <option value="7">近 7 天</option>
+            <option value="14">近 14 天</option>
+            <option value="30">近 30 天</option>
+          </select>
+          <button type="button" class="mini-btn primary" id="btnGenReport">生成周报</button>
+        </div>
+        <div class="report-empty">选好周期点「生成周报」，可下载 .md 或复制全文</div>
+      </div>
+    </section>
+  </div>
 
-    <footer class="footer">
+  <footer class="footer">
       <span>OPC TEAM · MULTI-AGENT WAR ROOM</span>
       <span class="aurora-text">AURORA GREEN = RUN · SKY BLUE = INFO · AMBER = ATTENTION</span>
     </footer>
@@ -2208,28 +2488,64 @@
             eventModalBodyEl.innerHTML = `<div class="empty">还没有任何日志。</div>`;
             return;
           }
-          const agentMap = Object.fromEntries((latestSummary?.agents || []).map((agent) => [agent.agent_id, agent]));
           eventModalBodyEl.innerHTML = `
-            <div class="event-log-list">
-              ${events.map((event, index) => {
-                const agent = agentMap[event.entity_id] || {};
-                const tone = cls(event.details?.status);
-                return `
-                <div class="event-log-row ${tone}" data-ev-src="all" data-ev-idx="${index}">
-                  <span class="event-time">${esc(formatTime(event.timestamp))}</span>
-                  <span class="log-name">${esc(agent.name || event.entity_id || "-")}</span>
-                  <span class="log-op">${esc(eventOperationLabel(event.operation))}</span>
-                  <div class="event-badge ${tone}">${esc(STATUS_LABELS[event.details?.status] || event.details?.status || "记录")}</div>
-                </div>
-              `;
-              }).join("")}
+            <div class="event-filters">
+              <input class="mini-input" id="logSearch" placeholder="搜索：角色 / 任务 / 消息关键词">
+              <select class="mini-select" id="logOpFilter">
+                <option value="">全部操作</option>
+                ${[...new Set(events.map((item) => item.operation))].map((op) => `<option value="${esc(op)}">${esc(eventOperationLabel(op))}</option>`).join("")}
+              </select>
+              <span class="meta" id="logFilterCount"></span>
             </div>
+            <div class="event-log-list" id="logList"></div>
           `;
+          renderEventLogRows();
         })
         .catch((error) => {
           eventModalMetaEl.textContent = "ERROR";
           eventModalBodyEl.innerHTML = `<div class="empty">${esc(error.message || "日志读取失败")}</div>`;
         });
+    }
+
+    function renderEventLogRows() {
+      const listEl = document.getElementById("logList");
+      if (!listEl || !allEventsCache) return;
+      const keyword = (document.getElementById("logSearch")?.value || "").trim().toLowerCase();
+      const opFilter = document.getElementById("logOpFilter")?.value || "";
+      const agentMap = Object.fromEntries((latestSummary?.agents || []).map((agent) => [agent.agent_id, agent]));
+
+      const filtered = allEventsCache.filter((event) => {
+        if (opFilter && event.operation !== opFilter) return false;
+        if (!keyword) return true;
+        const agent = agentMap[event.entity_id] || {};
+        const haystack = [
+          agent.name, event.entity_id, event.operation,
+          event.details?.message, event.details?.title, event.details?.task_id,
+          event.details?.status
+        ].filter(Boolean).join(" ").toLowerCase();
+        return haystack.includes(keyword);
+      });
+
+      const countEl = document.getElementById("logFilterCount");
+      if (countEl) countEl.textContent = `${filtered.length} / ${allEventsCache.length}`;
+
+      if (!filtered.length) {
+        listEl.innerHTML = `<div class="empty">没有匹配的日志。</div>`;
+        return;
+      }
+      listEl.innerHTML = filtered.map((event) => {
+        const agent = agentMap[event.entity_id] || {};
+        const tone = cls(event.details?.status);
+        const cacheIndex = allEventsCache.indexOf(event);
+        return `
+        <div class="event-log-row ${tone}" data-ev-src="all" data-ev-idx="${cacheIndex}">
+          <span class="event-time">${esc(formatTime(event.timestamp))}</span>
+          <span class="log-name">${esc(agent.name || event.entity_id || "-")}</span>
+          <span class="log-op">${esc(eventOperationLabel(event.operation))}</span>
+          <div class="event-badge ${tone}">${esc(STATUS_LABELS[event.details?.status] || event.details?.status || "记录")}</div>
+        </div>
+      `;
+      }).join("");
     }
 
     function openEventModal() {
@@ -2273,8 +2589,235 @@
       renderSubAgents(summary);
       renderStatusOverview(summary);
       renderEvents(summary.events || [], summary.agents || []);
+      renderOps(summary);
       document.getElementById("generatedAt").textContent = `最近刷新 ${formatTime(summary.generated_at)}`;
       document.getElementById("refreshAt").textContent = `自动刷新 ${summary.refresh_seconds || 8}s`;
+    }
+
+    // ===================== 作战台 =====================
+
+    const TASK_FLOW_MAP = {
+      created: ["assessed"],
+      assessed: ["in_execution", "in_strategy", "in_debate"],
+      in_strategy: ["in_execution", "completed", "blocked"],
+      in_execution: ["completed", "blocked", "escalated"],
+      in_debate: ["in_execution", "completed", "blocked"],
+      blocked: ["in_strategy", "in_execution", "escalated"],
+      escalated: ["in_execution", "cancelled"]
+    };
+    const TASK_STATE_LABELS = {
+      created: "待定级", assessed: "已定级", in_strategy: "策略中", in_debate: "廷议中",
+      in_execution: "执行中", blocked: "阻塞", escalated: "已升级", completed: "已完成", cancelled: "已取消"
+    };
+    const KANBAN_COLUMNS = [
+      { key: "todo", label: "待办", states: ["created", "assessed"] },
+      { key: "strategy", label: "策略中", states: ["in_strategy", "in_debate"] },
+      { key: "doing", label: "执行中", states: ["in_execution"] },
+      { key: "stuck", label: "阻塞", states: ["blocked", "escalated"] },
+      { key: "done", label: "已完成", states: ["completed"] },
+      { key: "gone", label: "已取消", states: ["cancelled"] }
+    ];
+    let currentOpsTab = "tasks";
+    let reportMarkdown = "";
+
+    function switchOpsTab(tab) {
+      currentOpsTab = tab;
+      document.querySelectorAll("[data-ops-tab]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.opsTab === tab);
+      });
+      document.getElementById("opsTasks").hidden = tab !== "tasks";
+      document.getElementById("opsDecisions").hidden = tab !== "decisions";
+      document.getElementById("opsRisks").hidden = tab !== "risks";
+      document.getElementById("opsReport").hidden = tab !== "report";
+    }
+
+    function renderOps(summary) {
+      if (currentOpsTab === "tasks") renderOpsTasks(summary.tasks || []);
+      else if (currentOpsTab === "decisions") renderOpsDecisions(summary.decisions || []);
+      else if (currentOpsTab === "risks") renderOpsRisks(summary.risks || []);
+    }
+
+    async function opsAction(label, fn) {
+      try {
+        await fn();
+      } catch (error) {
+        setNotice(`${label}失败：${error.message || error}`, "error");
+      }
+    }
+
+    function renderOpsTasks(tasks) {
+      const root = document.getElementById("opsTasks");
+      const actor = "作战台";
+
+      const newTaskRow = `
+        <div class="new-task-row">
+          <span class="meta">NEW TASK</span>
+          <input class="mini-input wide" id="newTaskTitle" placeholder="任务标题，如：评估知识付费可行性">
+          <input class="mini-input wide" id="newTaskBrief" placeholder="CEO 输入 / 背景一句话（可选）">
+          <button type="button" class="mini-btn primary" id="btnCreateTask">创建任务</button>
+        </div>
+      `;
+
+      const columns = KANBAN_COLUMNS.map((col) => {
+        const items = tasks.filter((task) => col.states.includes(task.state));
+        const cards = items.map((task) => {
+          const flowTargets = TASK_FLOW_MAP[task.state] || [];
+          const flowOptions = flowTargets
+            .map((state) => `<option value="${state}">${TASK_STATE_LABELS[state] || state}</option>`)
+            .join("");
+          const assessControls = task.state === "created" ? `
+            <select class="mini-select" id="assess-${esc(task.task_id)}">
+              <option value="L1">L1 简单</option><option value="L2">L2 判断</option>
+              <option value="L3">L3 策略</option><option value="L4">L4 廷议</option>
+            </select>
+            <button type="button" class="mini-btn" data-task-assess="${esc(task.task_id)}">定级</button>
+          ` : "";
+          const flowControls = flowOptions ? `
+            <select class="mini-select" id="flow-${esc(task.task_id)}">${flowOptions}</select>
+            <button type="button" class="mini-btn" data-task-flow="${esc(task.task_id)}">流转</button>
+          ` : "";
+          const progressControls = !["completed", "cancelled"].includes(task.state) ? `
+            <input class="mini-input" style="width:64px;" type="number" min="0" max="100" value="${task.progress ?? 0}" id="prog-${esc(task.task_id)}">
+            <button type="button" class="mini-btn" data-task-progress="${esc(task.task_id)}">进度</button>
+          ` : "";
+          return `
+            <div class="task-card">
+              <div class="t-id">${esc(task.task_id)} · ${esc((task.updated_at || "").slice(5, 16))}</div>
+              <div class="t-title" title="${esc(task.title)}">${esc(task.title)}</div>
+              <div class="task-actions">
+                ${task.level ? `<span class="level-chip">${esc(task.level)}</span>` : ""}
+                <span class="tiny-pill">P ${task.progress ?? 0}%</span>
+                ${task.sla_status && task.sla_status !== "正常" ? `<span class="tiny-pill" style="color:var(--alert);border-color:rgba(251,191,36,.4);">SLA ${esc(task.sla_status)}</span>` : ""}
+              </div>
+              <div class="task-actions">${assessControls}${flowControls}${progressControls}</div>
+            </div>
+          `;
+        }).join("");
+        return `
+          <div class="kanban-col">
+            <div class="kanban-col-title"><span>${col.label}</span><span>${items.length}</span></div>
+            <div class="kanban-cards">${cards || `<div class="tiny-pill" style="opacity:.5;">空</div>`}</div>
+          </div>
+        `;
+      }).join("");
+
+      root.innerHTML = newTaskRow + `<div class="kanban">${columns}</div>`;
+    }
+
+    function renderOpsDecisions(decisions) {
+      const root = document.getElementById("opsDecisions");
+      if (!decisions.length) {
+        root.innerHTML = `<div class="empty">还没有决策履历。L3 及以上任务完成前必须创建决策。</div>`;
+        return;
+      }
+      const marks = { "验证": "✅", "证伪": "❌", "部分验证": "◐", "未验证": "▫️" };
+      root.innerHTML = `<div class="ops-list">${decisions.map((d) => {
+        const result = d.result;
+        const resultBadge = result
+          ? `<span class="result-badge ${result.outcome === "成功" ? "ok" : result.outcome === "失败" ? "bad" : "partial"}">${esc(result.outcome)}</span>`
+          : `<span class="result-badge">待回填</span>`;
+        const assumptions = (d.assumptions || []).map((a) => `
+          <div class="assumption-row">
+            <span class="assumption-mark">${marks[a.status] || "▫️"}</span>
+            <span class="a-desc" title="${esc(a.description)}">假设${a.id} · ${esc(a.description)}</span>
+            <span class="tiny-pill">${esc(a.status)}</span>
+            <span class="assume-actions">
+              <button type="button" class="mini-btn" data-decision-assume="验证" data-decision-id="${esc(d.decision_id)}" data-task-id="${esc(d.task_id)}" data-assumption-id="${a.id}">验证</button>
+              <button type="button" class="mini-btn warn" data-decision-assume="证伪" data-decision-id="${esc(d.decision_id)}" data-task-id="${esc(d.task_id)}" data-assumption-id="${a.id}">证伪</button>
+            </span>
+          </div>
+        `).join("");
+        return `
+          <article class="decision-card">
+            <div class="decision-head">
+              <strong>#${esc(d.decision_id)} ${esc(d.title)}</strong>
+              ${resultBadge}
+            </div>
+            <div class="decision-meta">任务 ${esc(d.task_id)} · ${esc(d.date || "")} · 选定「${esc(d.chosen)}」</div>
+            <div class="chosen-line">依据：<em>${esc(d.reason)}</em></div>
+            ${assumptions}
+            <div class="backfill-row">
+              <span class="meta">BACKFILL</span>
+              <select class="mini-select" id="bf-result-${esc(d.decision_id)}">
+                <option value="成功">成功</option><option value="失败">失败</option><option value="部分成功">部分成功</option>
+              </select>
+              <input class="mini-input wide" id="bf-metrics-${esc(d.decision_id)}" placeholder="量化指标，如 转化率8%">
+              <button type="button" class="mini-btn primary" data-decision-backfill="${esc(d.decision_id)}" data-task-id="${esc(d.task_id)}">回填结果</button>
+            </div>
+          </article>
+        `;
+      }).join("")}</div>`;
+    }
+
+    function renderOpsRisks(risks) {
+      const root = document.getElementById("opsRisks");
+      if (!risks.length) {
+        root.innerHTML = `<div class="empty">暂无风险记录。评估风险后在这里跟踪。</div>`;
+        return;
+      }
+      const openHigh = risks.filter((r) => (r.level || 0) >= 4 && r.status !== "已缓解");
+      const alertBar = openHigh.length ? `
+        <div class="risk-alert-bar">
+          <span>⚠️ 高危未缓解 ${openHigh.length} 条</span>
+          ${openHigh.slice(0, 4).map((r) => `<span class="tiny-pill">${esc(r.risk_id)} ${esc(r.name)}</span>`).join("")}
+        </div>
+      ` : "";
+      root.innerHTML = alertBar + `<div class="ops-list">${risks.map((r) => `
+        <article class="risk-card">
+          <div class="risk-head">
+            <strong style="font-family:var(--display);font-size:14px;">${esc(r.risk_id)} ${esc(r.name)}</strong>
+            <span class="risk-level-chip l${r.level || 1}">等级 ${r.level || "-"}</span>
+          </div>
+          <div class="risk-meta">任务 ${esc(r.task_id || "-")} · 概率 ${r.probability || "-"} × 影响 ${r.impact || "-"} · ${esc(r.status || "-")}</div>
+          ${r.mitigation ? `<div class="chosen-line">预案：<em>${esc(r.mitigation)}</em></div>` : ""}
+          <div class="backfill-row">
+            <span class="meta">UPDATE</span>
+            <select class="mini-select" id="risk-status-${esc(r.risk_id)}">
+              <option value="未发生" ${r.status === "未发生" ? "selected" : ""}>未发生</option>
+              <option value="已发生" ${r.status === "已发生" ? "selected" : ""}>已发生</option>
+              <option value="已缓解" ${r.status === "已缓解" ? "selected" : ""}>已缓解</option>
+            </select>
+            <button type="button" class="mini-btn" data-risk-update="${esc(r.risk_id)}">更新状态</button>
+          </div>
+        </article>
+      `).join("")}</div>`;
+    }
+
+    async function opsCreateTask() {
+      const titleEl = document.getElementById("newTaskTitle");
+      const briefEl = document.getElementById("newTaskBrief");
+      const title = (titleEl?.value || "").trim();
+      if (!title) {
+        setNotice("请先填写任务标题", "error");
+        return;
+      }
+      await opsAction("创建任务", async () => {
+        await apiPost("/api/tasks/create", { title, ceo_input: (briefEl?.value || "").trim() || title });
+        setNotice(`任务已创建：${title}`, "ok");
+        await refresh();
+      });
+    }
+
+    // 周报
+    async function generateWeeklyReport(days) {
+      const root = document.getElementById("opsReport");
+      root.innerHTML = `<div class="report-empty">正在生成周报...</div>`;
+      try {
+        const response = await fetch(`/api/report/weekly?days=${days}`, { cache: "no-store" });
+        if (!response.ok) throw new Error(`周报生成失败 (${response.status})`);
+        const data = await response.json();
+        reportMarkdown = data.markdown || "";
+        root.innerHTML = `
+          <div class="report-actions">
+            <span class="meta">PERIOD · 近 ${days} 天</span>
+            <button type="button" class="mini-btn primary" id="btnDownloadReport">下载 .md</button>
+            <button type="button" class="mini-btn" id="btnCopyReport">复制全文</button>
+          </div>
+          <pre class="report-preview">${esc(reportMarkdown)}</pre>
+        `;
+      } catch (error) {
+        root.innerHTML = `<div class="empty">${esc(error.message)}</div>`;
+      }
     }
 
     async function applyModelPreset(agentId, presetId, detailsEl) {
@@ -2375,6 +2918,125 @@
         return;
       }
 
+      // ==================== 作战台交互 ====================
+
+      const opsTabBtn = event.target.closest("[data-ops-tab]");
+      if (opsTabBtn) {
+        switchOpsTab(opsTabBtn.dataset.opsTab);
+        return;
+      }
+
+      if (event.target.closest("#btnCreateTask")) {
+        opsCreateTask();
+        return;
+      }
+
+      const assessBtn = event.target.closest("[data-task-assess]");
+      if (assessBtn) {
+        const taskId = assessBtn.dataset.taskAssess;
+        const level = document.getElementById(`assess-${taskId}`)?.value || "L1";
+        opsAction("定级", async () => {
+          await apiPost("/api/tasks/assess", { task_id: taskId, level, reason: "作战台定级", actor: "作战台" });
+          setNotice(`任务 ${taskId} 已定级 ${level}`, "ok");
+          await refresh();
+        });
+        return;
+      }
+
+      const flowBtn = event.target.closest("[data-task-flow]");
+      if (flowBtn) {
+        const taskId = flowBtn.dataset.taskFlow;
+        const to = document.getElementById(`flow-${taskId}`)?.value;
+        if (!to) return;
+        opsAction("状态流转", async () => {
+          await apiPost("/api/tasks/transition", { task_id: taskId, to, actor: "作战台" });
+          setNotice(`任务 ${taskId} 已流转至 ${TASK_STATE_LABELS[to] || to}`, "ok");
+          await refresh();
+        });
+        return;
+      }
+
+      const progressBtn = event.target.closest("[data-task-progress]");
+      if (progressBtn) {
+        const taskId = progressBtn.dataset.taskProgress;
+        const progress = Number(document.getElementById(`prog-${taskId}`)?.value ?? 0);
+        opsAction("进度上报", async () => {
+          await apiPost("/api/tasks/progress", { task_id: taskId, progress, message: `作战台上报进度 ${progress}%`, actor: "作战台" });
+          setNotice(`任务 ${taskId} 进度已更新到 ${progress}%`, "ok");
+          await refresh();
+        });
+        return;
+      }
+
+      const assumeBtn = event.target.closest("[data-decision-assume]");
+      if (assumeBtn) {
+        const { decisionId, taskId, assumptionId, decisionAssume } = assumeBtn.dataset;
+        opsAction("更新假设", async () => {
+          await apiPost("/api/decisions/assumption", {
+            decision_id: decisionId,
+            task_id: taskId || null,
+            assumption_id: Number(assumptionId),
+            status: decisionAssume,
+            trigger_review: decisionAssume === "证伪"
+          });
+          setNotice(`决策 #${decisionId} 假设${assumptionId} 已标记 ${decisionAssume}`, decisionAssume === "证伪" ? "error" : "ok");
+          await refresh();
+        });
+        return;
+      }
+
+      const backfillBtn = event.target.closest("[data-decision-backfill]");
+      if (backfillBtn) {
+        const decisionId = backfillBtn.dataset.decisionBackfill;
+        const taskId = backfillBtn.dataset.taskId;
+        const result = document.getElementById(`bf-result-${decisionId}`)?.value || "成功";
+        const metrics = document.getElementById(`bf-metrics-${decisionId}`)?.value || null;
+        opsAction("回填结果", async () => {
+          await apiPost("/api/decisions/backfill", { decision_id: decisionId, task_id: taskId || null, result, metrics });
+          setNotice(`决策 #${decisionId} 结果已回填：${result}`, "ok");
+          await refresh();
+        });
+        return;
+      }
+
+      const riskBtn = event.target.closest("[data-risk-update]");
+      if (riskBtn) {
+        const riskId = riskBtn.dataset.riskUpdate;
+        const status = document.getElementById(`risk-status-${riskId}`)?.value;
+        if (!status) return;
+        opsAction("更新风险", async () => {
+          await apiPost("/api/risks/update", { risk_id: riskId, status });
+          setNotice(`风险 ${riskId} 状态已更新：${status}`, "ok");
+          await refresh();
+        });
+        return;
+      }
+
+      if (event.target.closest("#btnGenReport")) {
+        const days = Number(document.getElementById("reportDays")?.value || 7);
+        generateWeeklyReport(days);
+        return;
+      }
+
+      if (event.target.closest("#btnDownloadReport")) {
+        const blob = new Blob([reportMarkdown], { type: "text/markdown;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `OPC作战周报-${new Date().toISOString().slice(0, 10)}.md`;
+        link.click();
+        URL.revokeObjectURL(url);
+        return;
+      }
+
+      if (event.target.closest("#btnCopyReport")) {
+        navigator.clipboard?.writeText(reportMarkdown).then(
+          () => setNotice("周报已复制到剪贴板", "ok"),
+          () => setNotice("复制失败，请手动选择文本", "error")
+        );
+        return;
+      }
+
       const openCatalog = event.target.closest("[data-open-model-catalog]");
       if (openCatalog) {
         event.preventDefault();
@@ -2437,6 +3099,18 @@
         if (!modelCatalogModalEl.hidden) {
           closeModelCatalogModal();
         }
+      }
+    });
+
+    // 日志筛选输入：input/change 事件委托，避免 innerHTML 重建丢焦点
+    eventModalBodyEl?.addEventListener("input", () => {
+      if (document.getElementById("logSearch") || document.getElementById("logOpFilter")) {
+        renderEventLogRows();
+      }
+    });
+    eventModalBodyEl?.addEventListener("change", (event) => {
+      if (event.target.id === "logOpFilter") {
+        renderEventLogRows();
       }
     });
 
