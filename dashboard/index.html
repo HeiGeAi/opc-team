@@ -3,32 +3,37 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>OPC Agent Console</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b0e11'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%2322d3ee'/%3E%3Crect x='6' y='6' width='14' height='3' fill='%2322d3ee'/%3E%3Crect x='6' y='6' width='3' height='14' fill='%2322d3ee'/%3E%3C/svg%3E">
+  <title>OPC War Room</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0b12'/%3E%3Ccircle cx='32' cy='32' r='12' fill='none' stroke='%2334d399' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='4' fill='%2338bdf8'/%3E%3C/svg%3E">
   <!--
-    视觉体系：HeiGe·Design void-hud 虚空仪表（暗色科技）
-    一份 DESIGN.md 的关键约束：主色 #22d3ee 只表示「存活」，琥珀 #ff8a24
-    只表示「需注意」，#ff4d5e 只表示「真实故障」；色彩即状态。
-    面板零阴影零圆角，用色阶 + hairline + 四角括号分层；
-    所有数字/状态/时间戳走等宽字体锁列；唯一动效是呼吸点。
+    视觉体系：HeiGe·Design aurora-mesh 极光（暗色科技）
+    午夜黑 #0a0b12 上一条青绿 #34d399 → 天蓝 #38bdf8 的极光。
+    动效纪律：只动 transform / opacity，绝不动画 box-shadow，不用 backdrop-filter，
+    全部动效可被 prefers-reduced-motion 一键关停。
+    色彩语义：青绿=运行/收敛，天蓝=进行/信息，琥珀=需注意（作战室信号灯，克制使用），
+    红=真实故障，色彩即状态。
   -->
   <style>
     :root {
-      --canvas: #0b0e11;
-      --surface: #12171d;
-      --surface-2: #171e26;
-      --hairline: #202a33;
-      --ink: #d7e5ec;
-      --muted: #8194a0;
-      --primary: #22d3ee;
-      --on-primary: #04181d;
-      --alert: #ff8a24;
-      --on-alert: #1a0e02;
-      --critical: #ff4d5e;
+      --canvas: #0a0b12;
+      --surface: #12141d;
+      --glass: rgba(255, 255, 255, 0.04);
+      --glass-strong: rgba(255, 255, 255, 0.06);
+      --hairline: #232838;
+      --ink: #e6edf3;
+      --muted: #94a3b8;
+      --primary: #34d399;
+      --accent: #38bdf8;
+      --glow: #7dd3fc;
+      --on-primary: #06131f;
+      --alert: #fbbf24;
+      --critical: #fb7185;
+      --aurora: linear-gradient(120deg, var(--primary), var(--accent));
       --display: "Space Grotesk", "Avenir Next", "PingFang SC", "Microsoft YaHei", sans-serif;
-      --body: "Inter", -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-      --mono: "JetBrains Mono", "SFMono-Regular", Menlo, Monaco, "PingFang SC", monospace;
-      --sp-xs: 4px; --sp-sm: 8px; --sp-md: 16px; --sp-lg: 24px; --sp-xl: 40px; --sp-section: 80px;
+      --body: "Geist", "Inter", -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --mono: "Geist Mono", "JetBrains Mono", "SFMono-Regular", Menlo, "PingFang SC", monospace;
+      --sp-xs: 4px; --sp-sm: 8px; --sp-md: 16px; --sp-lg: 28px; --sp-xl: 48px;
+      --r-md: 10px; --r-lg: 16px;
     }
 
     * { box-sizing: border-box; }
@@ -42,21 +47,73 @@
       font-family: var(--body);
       font-size: 14px;
       line-height: 1.65;
-      background:
-        radial-gradient(ellipse 90% 42% at 50% -8%, rgba(34, 211, 238, 0.07), transparent 70%),
-        var(--canvas);
+      background: var(--canvas);
+      overflow-x: hidden;
     }
 
-    ::selection { background: rgba(34, 211, 238, 0.28); }
+    /* ===================== 极光底层（只动 opacity） ===================== */
+
+    .aurora-stage {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .aurora-blob {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(90px);
+      opacity: 0.5;
+      animation: aurora-breathe 14s ease-in-out infinite;
+    }
+    .aurora-blob.one {
+      width: 60vw; height: 44vh;
+      top: -18vh; left: 8vw;
+      background: radial-gradient(ellipse at center, rgba(52, 211, 153, 0.34), transparent 68%);
+    }
+    .aurora-blob.two {
+      width: 52vw; height: 40vh;
+      top: -12vh; right: -10vw;
+      background: radial-gradient(ellipse at center, rgba(56, 189, 248, 0.28), transparent 68%);
+      animation-delay: -7s;
+    }
+    .aurora-blob.three {
+      width: 46vw; height: 34vh;
+      bottom: -16vh; left: 24vw;
+      background: radial-gradient(ellipse at center, rgba(125, 211, 252, 0.14), transparent 70%);
+      animation-delay: -3s;
+      opacity: 0.4;
+    }
+    .aurora-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(35, 40, 56, 0.5) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(35, 40, 56, 0.5) 1px, transparent 1px);
+      background-size: 44px 44px;
+      mask-image: radial-gradient(ellipse 90% 60% at 50% 0%, rgba(0,0,0,0.5), transparent 75%);
+      -webkit-mask-image: radial-gradient(ellipse 90% 60% at 50% 0%, rgba(0,0,0,0.5), transparent 75%);
+    }
+
+    @keyframes aurora-breathe {
+      0%, 100% { opacity: 0.42; }
+      50% { opacity: 0.72; }
+    }
+
+    .page {
+      position: relative;
+      z-index: 1;
+    }
+
+    ::selection { background: rgba(56, 189, 248, 0.32); }
 
     h1, h2, h3 { font-family: var(--display); margin: 0; }
 
     button {
-      font-family: var(--mono);
-      font-size: 12px;
+      font-family: var(--body);
+      font-size: 13px;
       font-weight: 600;
-      letter-spacing: 1.4px;
-      text-transform: uppercase;
       cursor: pointer;
     }
 
@@ -65,14 +122,14 @@
       font-family: var(--mono);
       font-size: 13px;
       color: var(--ink);
-      background: var(--canvas);
+      background: rgba(10, 11, 18, 0.85);
       border: 1px solid var(--hairline);
-      border-radius: 3px;
-      padding: 9px 11px;
+      border-radius: 8px;
+      padding: 9px 12px;
       outline: none;
     }
-    input:focus { border-color: var(--primary); box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.35); }
-    input::placeholder { color: rgba(129, 148, 160, 0.6); }
+    input:focus { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.3); }
+    input::placeholder { color: rgba(148, 163, 184, 0.55); }
 
     label {
       display: flex;
@@ -80,58 +137,74 @@
       gap: var(--sp-xs);
       font-family: var(--mono);
       font-size: 11px;
-      letter-spacing: 1.2px;
+      letter-spacing: 1.6px;
       text-transform: uppercase;
       color: var(--muted);
     }
 
-    /* ===================== 布局骨架 ===================== */
+    /* ===================== 顶栏 ===================== */
 
     .shell {
-      max-width: 1200px;
+      max-width: 1240px;
       margin: 0 auto;
       padding: 0 var(--sp-lg) var(--sp-lg);
     }
 
-    /* 顶栏：活点 + SYSTEM ONLINE，全页唯一彩色起点 */
     .nav-bar {
       display: flex;
       align-items: center;
       gap: var(--sp-md);
       padding: var(--sp-md) 0;
       border-bottom: 1px solid var(--hairline);
-      margin-bottom: var(--sp-lg);
     }
     .nav-live {
       display: inline-flex;
       align-items: center;
       gap: var(--sp-sm);
       font-family: var(--mono);
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 600;
-      letter-spacing: 2.6px;
+      letter-spacing: 2.5px;
       text-transform: uppercase;
-      color: var(--primary);
     }
-    .nav-live .nav-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 9999px;
+    .badge-live {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
       background: var(--primary);
-      box-shadow: 0 0 10px rgba(34, 211, 238, 0.9);
-      animation: breath 2.4s ease-in-out infinite;
-      flex: none;
+      color: var(--on-primary);
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      border-radius: 9999px;
+      padding: 3px 12px;
     }
-    .nav-live .nav-dot.amber {
-      background: var(--alert);
-      box-shadow: 0 0 10px rgba(255, 138, 36, 0.9);
-      animation: none;
+    .badge-live::before {
+      content: "";
+      width: 6px; height: 6px;
+      border-radius: 9999px;
+      background: var(--on-primary);
+      animation: breath 1.6s ease-in-out infinite;
+    }
+    .badge-live.amber { background: var(--alert); }
+    .nav-clock {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.5px;
     }
     .nav-title {
       font-family: var(--display);
-      font-size: 17px;
+      font-size: 16px;
       font-weight: 600;
       letter-spacing: -0.2px;
+      background: var(--aurora);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
     }
     .nav-spacer { flex: 1; }
 
@@ -140,46 +213,60 @@
       font-size: 11px;
       letter-spacing: 0.4px;
       color: var(--muted);
-      background: var(--surface);
+      background: var(--glass);
       border: 1px solid var(--hairline);
       border-radius: 9999px;
       padding: 4px 12px;
       white-space: nowrap;
     }
 
-    .main-layout {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 340px;
-      gap: var(--sp-lg);
-      align-items: start;
-      margin-top: var(--sp-lg);
-    }
-    .col-events { display: grid; gap: var(--sp-lg); }
+    /* ===================== 战况滚动条 ===================== */
 
-    /* ===================== 通用面板与 reticle ===================== */
+    .ticker {
+      overflow: hidden;
+      border-bottom: 1px solid var(--hairline);
+      padding: 6px 0;
+      margin-bottom: var(--sp-lg);
+      mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
+      -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
+    }
+    .ticker-track {
+      display: inline-flex;
+      gap: 48px;
+      white-space: nowrap;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.6px;
+      color: var(--muted);
+      animation: marquee 36s linear infinite;
+    }
+    .ticker-item strong { color: var(--ink); font-weight: 600; }
+    .ticker-item .up { color: var(--primary); }
+    .ticker-item .warn { color: var(--alert); }
+    .ticker-item .info { color: var(--accent); }
+    .ticker-sep { color: var(--hairline); }
+
+    @keyframes marquee {
+      from { transform: translateX(0); }
+      to { transform: translateX(-50%); }
+    }
+
+    /* ===================== 通用面板 ===================== */
 
     .panel {
       position: relative;
-      background: var(--surface);
+      background: var(--glass);
       border: 1px solid var(--hairline);
-      border-radius: 0;
+      border-radius: var(--r-lg);
       padding: var(--sp-lg);
     }
-
-    /* 签名时刻：四角括号取代边框强调。外层画左上 + 右下，
-       内层 <i class="brackets"> 画右上 + 左下，合成完整 reticle。 */
-    .reticle::before, .reticle::after,
-    .reticle > .brackets::before, .reticle > .brackets::after {
-      content: "";
-      position: absolute;
-      width: 14px;
-      height: 14px;
-      pointer-events: none;
+    .panel.glass {
+      background: linear-gradient(180deg, var(--glass-strong), var(--glass));
+      border: 1px solid rgba(125, 211, 252, 0.28);
+      box-shadow:
+        0 0 0 1px rgba(125, 211, 252, 0.06),
+        0 24px 60px rgba(2, 6, 12, 0.5);
     }
-    .reticle::before { top: -1px; left: -1px; border-top: 1px solid var(--primary); border-left: 1px solid var(--primary); }
-    .reticle::after { bottom: -1px; right: -1px; border-bottom: 1px solid var(--primary); border-right: 1px solid var(--primary); }
-    .reticle > .brackets::before { top: -1px; right: -1px; border-top: 1px solid var(--primary); border-right: 1px solid var(--primary); }
-    .reticle > .brackets::after { bottom: -1px; left: -1px; border-bottom: 1px solid var(--primary); border-left: 1px solid var(--primary); }
 
     .section-head {
       display: flex;
@@ -194,7 +281,7 @@
     .meta {
       font-family: var(--mono);
       font-size: 10px;
-      letter-spacing: 2px;
+      letter-spacing: 2.5px;
       text-transform: uppercase;
       color: var(--muted);
     }
@@ -206,9 +293,8 @@
       padding: var(--sp-lg) 0;
       text-align: center;
       border: 1px dashed var(--hairline);
+      border-radius: var(--r-md);
     }
-
-    /* ===================== 通知条 ===================== */
 
     .notice {
       display: none;
@@ -216,85 +302,101 @@
       font-size: 12px;
       padding: var(--sp-sm) var(--sp-md);
       margin-bottom: var(--sp-md);
-      border-left: 2px solid var(--primary);
-      background: var(--surface);
+      border-radius: var(--r-md);
+      border: 1px solid rgba(52, 211, 153, 0.4);
+      background: rgba(52, 211, 153, 0.08);
       color: var(--ink);
     }
-    .notice.ok { border-left-color: var(--primary); }
-    .notice.error { border-left-color: var(--critical); color: #ffb9c0; }
+    .notice.ok { border-color: rgba(52, 211, 153, 0.4); background: rgba(52, 211, 153, 0.08); }
+    .notice.error { border-color: rgba(251, 113, 133, 0.5); background: rgba(251, 113, 133, 0.08); color: #ffd4da; }
 
-    /* ===================== hero：主控面板（签名时刻） ===================== */
+    /* ===================== 主控大屏（指挥中心） ===================== */
 
-    .hero { padding: 0; }
-
-    /* 矩阵状态条：14 格点阵，常规时全灰，一个 agent 阻塞即翻一格琥珀 */
-    .dot-matrix {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      padding: 10px var(--sp-lg);
-      border-bottom: 1px solid var(--hairline);
+    .main-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 348px;
+      gap: var(--sp-lg);
+      align-items: start;
     }
-    .dot-matrix i {
-      width: 6px;
-      height: 6px;
-      background: var(--hairline);
-      flex: none;
-    }
-    .dot-matrix small {
-      margin-left: auto;
-      font-family: var(--mono);
-      font-size: 10px;
-      letter-spacing: 2.6px;
-      text-transform: uppercase;
-      color: var(--muted);
-    }
-    .hero.degraded .dot-matrix i:nth-child(3) { background: var(--alert); }
-    .hero.degraded .dot-matrix small { color: var(--alert); }
+    .col-events { display: grid; gap: var(--sp-lg); }
 
     .hero-body {
       display: grid;
-      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
       gap: var(--sp-lg);
-      padding: var(--sp-lg);
     }
 
-    .agent-sigil {
+    /* 雷达：conic 扫描线旋转（transform 动画） */
+    .radar {
       position: relative;
-      width: 96px;
-      height: 96px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--canvas);
-      border: 1px solid var(--hairline);
-      font-family: var(--display);
-      font-size: 34px;
-      font-weight: 600;
-      color: var(--ink);
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      border: 1px solid rgba(125, 211, 252, 0.3);
+      background:
+        radial-gradient(circle, rgba(52, 211, 153, 0.1), transparent 62%);
       flex: none;
+      overflow: hidden;
     }
-    .agent-sigil::before {
+    .radar::before, .radar::after {
       content: "";
       position: absolute;
-      inset: 0;
-      background: linear-gradient(180deg, rgba(34, 211, 238, 0.16), transparent 55%);
-      pointer-events: none;
+      border-radius: 50%;
+      border: 1px solid rgba(125, 211, 252, 0.16);
     }
-    .agent-sigil large, .agent-sigil .sigil-text { position: relative; }
+    .radar::before { inset: 24%; }
+    .radar::after { inset: 44%; }
+    .radar .cross-h, .radar .cross-v {
+      position: absolute;
+      background: rgba(125, 211, 252, 0.14);
+    }
+    .radar .cross-h { left: 6%; right: 6%; top: 50%; height: 1px; }
+    .radar .cross-v { top: 6%; bottom: 6%; left: 50%; width: 1px; }
+    .radar .sweep {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: conic-gradient(from 0deg, rgba(52, 211, 153, 0.55), rgba(52, 211, 153, 0.08) 60deg, transparent 90deg);
+      mask-image: radial-gradient(circle, #000 62%, transparent 64%);
+      -webkit-mask-image: radial-gradient(circle, #000 62%, transparent 64%);
+      animation: radar-rotate 5.5s linear infinite;
+    }
+    .radar .blip {
+      position: absolute;
+      width: 6px; height: 6px;
+      border-radius: 9999px;
+      background: var(--primary);
+      box-shadow: 0 0 10px rgba(52, 211, 153, 0.9);
+      animation: breath 2.2s ease-in-out infinite;
+    }
+    .radar .blip.b2 { background: var(--accent); box-shadow: 0 0 10px rgba(56, 189, 248, 0.9); animation-delay: -1.1s; }
+
+    @keyframes radar-rotate {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
 
     .hero-id {
       display: flex;
       gap: var(--sp-lg);
-      align-items: flex-start;
+      align-items: center;
       min-width: 0;
     }
     .hero-id-text { min-width: 0; }
-    .hero-name { font-size: 26px; font-weight: 600; letter-spacing: -0.6px; line-height: 1.15; }
+    .hero-name {
+      font-size: 30px;
+      font-weight: 700;
+      letter-spacing: -1px;
+      line-height: 1.12;
+      background: var(--aurora);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
     .hero-role {
       font-family: var(--mono);
       font-size: 11px;
-      letter-spacing: 2px;
+      letter-spacing: 2.5px;
       text-transform: uppercase;
       color: var(--muted);
       margin-top: 2px;
@@ -308,7 +410,7 @@
       overflow: hidden;
     }
 
-    /* 状态 chip：pill + 呼吸点，青=存活 */
+    /* 状态 chip */
     .status {
       display: inline-flex;
       align-items: center;
@@ -319,7 +421,7 @@
       letter-spacing: 1.2px;
       padding: 3px 12px;
       border-radius: 9999px;
-      background: var(--canvas);
+      background: rgba(10, 11, 18, 0.7);
       border: 1px solid var(--hairline);
       color: var(--muted);
       white-space: nowrap;
@@ -332,28 +434,22 @@
       background: var(--muted);
       flex: none;
     }
-    .status.running { color: var(--primary); border-color: rgba(34, 211, 238, 0.4); }
-    .status.running::before { background: var(--primary); box-shadow: 0 0 8px rgba(34, 211, 238, 0.8); animation: breath 2.4s ease-in-out infinite; }
-    .status.blocked { color: var(--alert); border-color: rgba(255, 138, 36, 0.45); }
-    .status.blocked::before { background: var(--alert); }
+    .status.running { color: var(--primary); border-color: rgba(52, 211, 153, 0.5); background: rgba(52, 211, 153, 0.08); }
+    .status.running::before { background: var(--primary); animation: breath 1.6s ease-in-out infinite; }
+    .status.waiting { color: var(--accent); border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.07); }
+    .status.waiting::before { background: var(--accent); animation: breath 2.4s ease-in-out infinite; }
+    .status.blocked { color: var(--alert); border-color: rgba(251, 191, 36, 0.5); background: rgba(251, 191, 36, 0.08); }
+    .status.blocked::before { background: var(--alert); animation: breath 1.2s ease-in-out infinite; }
     .status.completed { color: var(--ink); }
     .status.completed::before { background: var(--ink); }
-    .status.offline { opacity: 0.6; }
-    .status.waiting { color: var(--ink); }
-    .status.waiting::before { background: var(--ink); animation: breath 2.4s ease-in-out infinite; }
+    .status.offline { opacity: 0.55; }
 
     @keyframes breath {
       0%, 100% { opacity: 1; }
-      50% { opacity: 0.35; }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .status::before, .status.waiting::before, .status.running::before { animation: none; }
+      50% { opacity: 0.3; }
     }
 
-    /* 呼吸点单独形态（事件节点 / hero 状态） */
-    .event-node-dot { position: relative; }
-
-    /* KPI 行 */
+    /* KPI */
     .presence-kpis {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -361,9 +457,9 @@
       margin-top: var(--sp-md);
     }
     .presence-kpi {
-      background: var(--canvas);
+      background: rgba(10, 11, 18, 0.6);
       border: 1px solid var(--hairline);
-      border-radius: 2px;
+      border-radius: var(--r-md);
       padding: var(--sp-sm) var(--sp-md);
       min-width: 0;
     }
@@ -371,28 +467,27 @@
       display: block;
       font-family: var(--mono);
       font-size: 10px;
-      letter-spacing: 2px;
+      letter-spacing: 2.5px;
       text-transform: uppercase;
       color: var(--muted);
     }
     .presence-kpi strong {
-      display: block;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
       font-family: var(--mono);
       font-size: 12px;
       font-weight: 500;
       color: var(--ink);
       margin-top: 2px;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
     }
 
     /* 协同小队 chips */
     .presence-cluster-title {
       font-family: var(--mono);
       font-size: 10px;
-      letter-spacing: 2.6px;
+      letter-spacing: 2.5px;
       text-transform: uppercase;
       color: var(--muted);
       margin-bottom: var(--sp-sm);
@@ -402,10 +497,10 @@
       display: inline-flex;
       align-items: center;
       gap: var(--sp-sm);
-      background: var(--canvas);
+      background: rgba(10, 11, 18, 0.6);
       border: 1px solid var(--hairline);
       border-radius: 9999px;
-      padding: 3px 12px 3px 8px;
+      padding: 3px 12px 3px 9px;
       min-width: 0;
     }
     .presence-chip small {
@@ -423,6 +518,7 @@
     }
     .presence-chip.running strong { color: var(--primary); }
     .presence-chip.blocked strong { color: var(--alert); }
+    .presence-chip.waiting strong { color: var(--accent); }
     .presence-chip::before {
       content: "";
       width: 5px;
@@ -431,52 +527,22 @@
       background: var(--hairline);
       flex: none;
     }
-    .presence-chip.running::before { background: var(--primary); animation: breath 2.4s ease-in-out infinite; }
-    .presence-chip.blocked::before { background: var(--alert); }
-    .presence-chip.waiting::before { background: var(--ink); }
+    .presence-chip.running::before { background: var(--primary); animation: breath 1.6s ease-in-out infinite; }
+    .presence-chip.blocked::before { background: var(--alert); animation: breath 1.2s ease-in-out infinite; }
+    .presence-chip.waiting::before { background: var(--accent); }
 
-    .pulse-row { display: flex; flex-wrap: wrap; gap: var(--sp-sm); margin-top: var(--sp-md); }
-    .pulse-pill {
-      display: inline-flex;
-      align-items: baseline;
-      gap: 7px;
-      border: 1px solid var(--hairline);
-      border-radius: 2px;
-      background: var(--canvas);
-      padding: 4px 12px;
-    }
-    .pulse-pill span {
-      font-family: var(--mono);
-      font-size: 10px;
-      letter-spacing: 1.6px;
-      text-transform: uppercase;
-      color: var(--muted);
-    }
-    .pulse-pill strong {
-      font-family: var(--mono);
-      font-size: 15px;
-      font-weight: 600;
-      color: var(--ink);
-      font-variant-numeric: tabular-nums;
-    }
-    .pulse-pill.running strong { color: var(--primary); }
-    .pulse-pill.blocked strong { color: var(--alert); }
-
-    /* ===================== 指标条 ===================== */
-
+    /* 指标条 */
     .metric-strip {
       display: flex;
       flex-wrap: wrap;
       gap: var(--sp-sm);
-      padding-top: var(--sp-md);
-      border-top: 1px solid var(--hairline);
       margin-top: var(--sp-md);
     }
     .metric-pill {
-      flex: 1 1 96px;
-      background: var(--canvas);
+      flex: 1 1 90px;
+      background: rgba(10, 11, 18, 0.6);
       border: 1px solid var(--hairline);
-      border-radius: 2px;
+      border-radius: var(--r-md);
       padding: var(--sp-sm) var(--sp-md);
       min-width: 0;
     }
@@ -490,8 +556,8 @@
     .metric-value {
       display: block;
       font-family: var(--mono);
-      font-size: 20px;
-      font-weight: 600;
+      font-size: 22px;
+      font-weight: 700;
       color: var(--ink);
       font-variant-numeric: tabular-nums;
       line-height: 1.3;
@@ -499,21 +565,53 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    .metric-pill.running .metric-value { color: var(--primary); text-shadow: none; }
+    .metric-pill.blocked .metric-value { color: var(--alert); }
+    .metric-pill.blocked.zero .metric-value { color: var(--muted); }
+    .metric-pill.blocked.zero { opacity: 0.6; }
+    .metric-pill.waiting .metric-value { color: var(--accent); }
 
-    /* ===================== hero 顶部信息行 ===================== */
+    .pulse-row { display: flex; flex-wrap: wrap; gap: var(--sp-sm); margin-top: var(--sp-md); }
+    .pulse-pill {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 7px;
+      border: 1px solid var(--hairline);
+      border-radius: var(--r-md);
+      background: rgba(10, 11, 18, 0.6);
+      padding: 4px 12px;
+    }
+    .pulse-pill span {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 1.6px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .pulse-pill strong {
+      font-family: var(--mono);
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+    .pulse-pill.running strong { color: var(--primary); }
+    .pulse-pill.blocked strong { color: var(--alert); }
+    .pulse-pill.waiting strong { color: var(--accent); }
 
     .hero-topbar {
       display: flex;
       align-items: center;
       gap: var(--sp-md);
-      padding: 10px var(--sp-lg);
+      padding-bottom: var(--sp-md);
+      margin-bottom: var(--sp-lg);
       border-bottom: 1px solid var(--hairline);
     }
     .hero-topbar .eyebrow {
       font-family: var(--mono);
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 600;
-      letter-spacing: 2.6px;
+      letter-spacing: 2.5px;
       text-transform: uppercase;
       color: var(--muted);
     }
@@ -530,50 +628,138 @@
       display: inline-flex;
       align-items: center;
       gap: var(--sp-sm);
-      padding: 6px 16px;
-      border-radius: 3px;
-      border: 1px solid transparent;
+      padding: 8px 20px;
+      border-radius: 9999px;
+      border: none;
       background: var(--primary);
       color: var(--on-primary);
-      box-shadow: 0 0 18px rgba(34, 211, 238, 0.25);
-      transition: filter .18s ease;
+      box-shadow: 0 0 40px rgba(52, 211, 153, 0.28);
+      transition: filter .18s ease, transform .18s ease;
     }
-    .catalog-cta:hover { filter: brightness(1.1); }
+    .catalog-cta:hover { filter: brightness(1.12); transform: translateY(-1px); }
     .catalog-cta[data-state="empty"] {
       background: transparent;
-      color: var(--primary);
-      border-color: rgba(34, 211, 238, 0.5);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.5);
       box-shadow: none;
     }
 
-    /* ===================== Agent 卡片 ===================== */
+    /* ===================== Agent 微镜头（监视画面卡片） ===================== */
 
     .agent-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
       gap: var(--sp-md);
     }
     .agent-card {
       position: relative;
-      background: var(--surface);
+      background: var(--glass);
       border: 1px solid var(--hairline);
-      border-radius: 2px;
+      border-radius: var(--r-lg);
       padding: var(--sp-md);
       display: flex;
       flex-direction: column;
       gap: var(--sp-md);
       min-width: 0;
+      overflow: hidden;
+      transition: border-color .25s ease, transform .25s ease;
     }
-    .agent-card::before {
+    .agent-card:hover {
+      border-color: rgba(125, 211, 252, 0.4);
+      transform: translateY(-2px);
+    }
+    .agent-card.running { border-color: rgba(52, 211, 153, 0.35); }
+    .agent-card.blocked { border-color: rgba(251, 191, 36, 0.45); }
+
+    /* 微镜头顶栏：REC 点 + FEED 编号 */
+    .feed-bar {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-sm);
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .feed-rec {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--primary);
+    }
+    .feed-rec::before {
+      content: "";
+      width: 6px; height: 6px;
+      border-radius: 9999px;
+      background: var(--primary);
+      animation: breath 1.6s ease-in-out infinite;
+    }
+    .feed-rec.warn { color: var(--alert); }
+    .feed-rec.warn::before { background: var(--alert); animation-duration: 0.9s; }
+    .feed-rec.off { color: var(--muted); }
+    .feed-rec.off::before { background: var(--muted); animation: none; }
+    .feed-id { margin-left: auto; letter-spacing: 1.6px; }
+
+    /* 扫描线：细光带从上往下扫（transform 动画） */
+    .scanline {
+      position: absolute;
+      left: 0; right: 0;
+      top: 0;
+      height: 46px;
+      background: linear-gradient(180deg, transparent, rgba(125, 211, 252, 0.07), transparent);
+      animation: scan 5s linear infinite;
+      pointer-events: none;
+    }
+    .agent-card.blocked .scanline {
+      background: linear-gradient(180deg, transparent, rgba(251, 191, 36, 0.08), transparent);
+      animation-duration: 2.6s;
+    }
+
+    @keyframes scan {
+      0% { transform: translateY(-52px); opacity: 0; }
+      12% { opacity: 1; }
+      88% { opacity: 1; }
+      100% { transform: translateY(340px); opacity: 0; }
+    }
+
+    .agent-head { display: flex; gap: var(--sp-md); align-items: flex-start; min-width: 0; }
+
+    /* 徽标块：极光渐变边 */
+    .agent-sigil {
+      position: relative;
+      width: 54px;
+      height: 54px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(10, 11, 18, 0.85);
+      border: 1px solid transparent;
+      border-radius: var(--r-md);
+      font-family: var(--display);
+      font-size: 17px;
+      font-weight: 700;
+      flex: none;
+    }
+    .agent-sigil::before {
       content: "";
       position: absolute;
-      top: 0; left: 0;
-      width: 34px; height: 1px;
-      background: var(--primary);
-      opacity: 0.55;
+      inset: -1px;
+      border-radius: inherit;
+      padding: 1px;
+      background: var(--aurora);
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask-composite: exclude;
+      opacity: 0.75;
+      pointer-events: none;
     }
-    .agent-head { display: flex; gap: var(--sp-md); align-items: flex-start; min-width: 0; }
-    .agent-card .agent-sigil { width: 52px; height: 52px; font-size: 17px; }
+    .agent-card.blocked .agent-sigil::before {
+      background: linear-gradient(120deg, var(--alert), #fde68a);
+    }
+    .agent-sigil .sigil-text { position: relative; color: var(--ink); }
+
     .agent-title {
       display: flex;
       justify-content: space-between;
@@ -591,18 +777,64 @@
     }
     .agent-card .meta { letter-spacing: 1px; }
 
+    /* 波形：运行时跳动，空闲时低幅慢波（transform scaleY） */
+    .wave {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 3px;
+      height: 16px;
+      flex: none;
+    }
+    .wave span {
+      width: 3px;
+      height: 100%;
+      border-radius: 2px;
+      background: var(--primary);
+      transform-origin: bottom;
+      transform: scaleY(0.25);
+      animation: wave 1.15s ease-in-out infinite;
+    }
+    .wave span:nth-child(2) { animation-delay: -0.9s; }
+    .wave span:nth-child(3) { animation-delay: -0.6s; }
+    .wave span:nth-child(4) { animation-delay: -0.35s; }
+    .wave span:nth-child(5) { animation-delay: -0.75s; }
+    .wave.wait span { background: var(--accent); animation-duration: 2.4s; }
+    .wave.idle span { background: var(--muted); animation-duration: 3.2s; opacity: 0.5; }
+    .wave.blocked span { background: var(--alert); animation-duration: 0.7s; }
+    .wave.off span { background: var(--muted); animation: none; transform: scaleY(0.12); opacity: 0.4; }
+    .wave.done span { background: var(--ink); animation: none; transform: scaleY(0.55); opacity: 0.7; }
+
+    @keyframes wave {
+      0%, 100% { transform: scaleY(0.22); }
+      50% { transform: scaleY(1); }
+    }
+
     .progress {
-      height: 2px;
-      background: var(--hairline);
+      position: relative;
+      height: 3px;
+      background: rgba(35, 40, 56, 0.9);
+      border-radius: 9999px;
       margin-top: var(--sp-sm);
       overflow: hidden;
     }
     .progress span {
       display: block;
       height: 100%;
-      background: var(--primary);
-      box-shadow: 0 0 8px rgba(34, 211, 238, 0.6);
+      border-radius: inherit;
+      background: var(--aurora);
       transition: width .5s ease;
+    }
+    .progress::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(125, 211, 252, 0.35), transparent);
+      transform: translateX(-100%);
+      animation: shimmer 2.8s ease-in-out infinite;
+    }
+    @keyframes shimmer {
+      0% { transform: translateX(-100%); }
+      60%, 100% { transform: translateX(100%); }
     }
 
     .sub-meta {
@@ -616,9 +848,9 @@
       font-size: 10px;
       letter-spacing: 0.8px;
       color: var(--muted);
-      background: var(--canvas);
+      background: rgba(10, 11, 18, 0.6);
       border: 1px solid var(--hairline);
-      border-radius: 2px;
+      border-radius: 6px;
       padding: 3px 8px;
       white-space: nowrap;
     }
@@ -634,10 +866,10 @@
       font-family: var(--mono);
       font-size: 10px;
       letter-spacing: 0.8px;
-      color: var(--primary);
-      background: var(--canvas);
-      border: 1px solid rgba(34, 211, 238, 0.4);
-      border-radius: 2px;
+      color: var(--accent);
+      background: rgba(10, 11, 18, 0.6);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      border-radius: 6px;
       padding: 3px 8px;
       cursor: pointer;
       user-select: none;
@@ -660,9 +892,9 @@
       font-size: 10px;
       letter-spacing: 0.8px;
       color: var(--muted);
-      background: var(--canvas);
+      background: rgba(10, 11, 18, 0.6);
       border: 1px solid var(--hairline);
-      border-radius: 2px;
+      border-radius: 6px;
       padding: 3px 8px;
     }
     .model-chip-actions { display: inline-flex; align-items: center; gap: var(--sp-sm); }
@@ -671,11 +903,10 @@
       background: none;
       border: none;
       padding: 0;
-      color: var(--primary);
+      color: var(--accent);
       font-family: var(--mono);
       font-size: 10px;
       letter-spacing: 0.8px;
-      text-transform: uppercase;
     }
     .model-link-btn:hover { text-decoration: underline; }
 
@@ -686,12 +917,13 @@
       left: 0;
       min-width: 280px;
       max-width: min(340px, calc(100vw - 48px));
-      background: rgba(23, 30, 38, 0.97);
-      border: 1px solid var(--hairline);
+      background: #141726;
+      border: 1px solid rgba(125, 211, 252, 0.3);
+      border-radius: var(--r-md);
       padding: var(--sp-md);
       display: grid;
       gap: var(--sp-md);
-      box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.14);
+      box-shadow: 0 0 0 1px rgba(125, 211, 252, 0.08), 0 24px 60px rgba(2, 6, 12, 0.6);
     }
     .model-panel-actions { display: flex; justify-content: flex-end; }
     .model-section { display: grid; gap: var(--sp-xs); }
@@ -708,13 +940,13 @@
       display: grid;
       gap: 1px;
       text-align: left;
-      background: var(--canvas);
+      background: rgba(10, 11, 18, 0.7);
       border: 1px solid var(--hairline);
-      border-radius: 2px;
+      border-radius: 8px;
       padding: 8px 10px;
       transition: border-color .15s ease;
     }
-    .model-option:hover { border-color: rgba(34, 211, 238, 0.5); }
+    .model-option:hover { border-color: rgba(56, 189, 248, 0.55); }
     .model-option strong {
       font-family: var(--mono);
       font-size: 12px;
@@ -734,7 +966,7 @@
     }
     .model-option.active {
       border-color: var(--primary);
-      box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.35);
+      box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.3);
     }
     .model-option.active strong { color: var(--primary); }
 
@@ -756,13 +988,15 @@
     }
     .status-track {
       height: 3px;
-      background: var(--hairline);
+      background: rgba(35, 40, 56, 0.9);
+      border-radius: 9999px;
       overflow: hidden;
     }
     .status-track span {
       display: block;
       height: 100%;
       width: var(--value, 0%);
+      border-radius: inherit;
       background: var(--muted);
       transition: width .5s ease;
     }
@@ -773,29 +1007,25 @@
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
-    .status-row.running .status-dot { background: var(--primary); box-shadow: 0 0 8px rgba(34, 211, 238, 0.8); animation: breath 2.4s ease-in-out infinite; }
-    .status-row.running .status-track span { background: var(--primary); }
+    .status-row.running .status-dot { background: var(--primary); box-shadow: 0 0 10px rgba(52, 211, 153, 0.9); animation: breath 1.6s ease-in-out infinite; }
+    .status-row.running .status-track span { background: var(--aurora); }
     .status-row.running .status-count { color: var(--primary); }
-    .status-row.blocked .status-dot { background: var(--alert); }
+    .status-row.blocked .status-dot { background: var(--alert); animation: breath 1.2s ease-in-out infinite; }
     .status-row.blocked .status-track span { background: var(--alert); }
     .status-row.blocked .status-count { color: var(--alert); }
-    .status-row.blocked.zero { opacity: 0.55; }
+    .status-row.blocked.zero { opacity: 0.5; }
     .status-row.blocked.zero .status-count { color: var(--muted); }
     .status-row.completed .status-dot { background: var(--ink); }
     .status-row.completed .status-track span { background: var(--ink); }
     .status-row.completed .status-count { color: var(--ink); }
-    .status-row.waiting .status-dot { background: var(--ink); }
-    .status-row.waiting .status-track span { background: var(--ink); }
-    .status-row.waiting .status-count { color: var(--ink); }
-    .status-row.offline { opacity: 0.55; }
+    .status-row.waiting .status-dot { background: var(--accent); }
+    .status-row.waiting .status-track span { background: var(--accent); }
+    .status-row.waiting .status-count { color: var(--accent); }
+    .status-row.offline { opacity: 0.5; }
 
     .status-card { display: grid; gap: var(--sp-md); }
     .tiny-row { display: flex; flex-wrap: wrap; gap: var(--sp-sm); }
-    .route-copy {
-      font-size: 12px;
-      color: var(--muted);
-      line-height: 1.7;
-    }
+    .route-copy { font-size: 12px; color: var(--muted); line-height: 1.7; }
     .route-actions { display: flex; gap: var(--sp-sm); }
 
     /* ===================== 活动流 ===================== */
@@ -804,13 +1034,13 @@
     .event-card {
       display: flex;
       gap: var(--sp-md);
-      background: var(--canvas);
+      background: rgba(10, 11, 18, 0.55);
       border: 1px solid var(--hairline);
-      border-radius: 2px;
+      border-radius: var(--r-md);
       padding: var(--sp-sm) var(--sp-md);
       min-width: 0;
     }
-    .event-card.latest { border-color: rgba(34, 211, 238, 0.45); }
+    .event-card.latest { border-color: rgba(52, 211, 153, 0.5); }
     .event-node {
       display: flex;
       align-items: center;
@@ -828,11 +1058,11 @@
       flex: none;
     }
     .event-node.running { color: var(--primary); }
-    .event-node.running .event-node-dot { background: var(--primary); animation: breath 2.4s ease-in-out infinite; }
+    .event-node.running .event-node-dot { background: var(--primary); animation: breath 1.6s ease-in-out infinite; }
     .event-node.blocked { color: var(--alert); }
-    .event-node.blocked .event-node-dot { background: var(--alert); }
+    .event-node.blocked .event-node-dot { background: var(--alert); animation: breath 1.2s ease-in-out infinite; }
     .event-node.completed .event-node-dot { background: var(--ink); }
-    .event-node.waiting .event-node-dot { background: var(--ink); }
+    .event-node.waiting .event-node-dot { background: var(--accent); }
     .event-body { min-width: 0; flex: 1; }
     .event-top {
       display: flex;
@@ -840,36 +1070,20 @@
       align-items: baseline;
       gap: var(--sp-sm);
     }
+    .event-title {
+      font-family: var(--display);
+      font-size: 13px;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .event-time {
       font-family: var(--mono);
       font-size: 10px;
       letter-spacing: 0.4px;
       color: var(--muted);
       font-variant-numeric: tabular-nums;
-    }
-    .event-badge {
-      font-family: var(--mono);
-      font-size: 9px;
-      font-weight: 600;
-      letter-spacing: 1.2px;
-      padding: 1px 8px;
-      border-radius: 9999px;
-      background: var(--surface);
-      border: 1px solid var(--hairline);
-      color: var(--muted);
-      white-space: nowrap;
-    }
-    .event-badge.running { color: var(--primary); border-color: rgba(34, 211, 238, 0.4); }
-    .event-badge.blocked { color: var(--on-alert); background: var(--alert); border-color: var(--alert); }
-    .event-badge.completed { color: var(--ink); }
-    .event-title {
-      font-family: var(--display);
-      font-size: 13px;
-      font-weight: 600;
-      margin-top: 2px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
     .event-note {
       font-family: var(--mono);
@@ -885,18 +1099,34 @@
       color: var(--muted);
       background: var(--surface);
       border: 1px solid var(--hairline);
-      border-radius: 2px;
+      border-radius: 6px;
       padding: 1px 6px;
       max-width: 100%;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .event-badge {
+      font-family: var(--mono);
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 1.2px;
+      padding: 1px 8px;
+      border-radius: 9999px;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .event-badge.running { color: var(--on-primary); background: var(--primary); border-color: var(--primary); }
+    .event-badge.blocked { color: var(--on-primary); background: var(--alert); border-color: var(--alert); }
+    .event-badge.completed { color: var(--ink); }
+    .event-badge.waiting { color: var(--accent); border-color: rgba(56, 189, 248, 0.5); }
 
     /* ===================== 页脚 ===================== */
 
     .footer {
-      max-width: 1200px;
+      max-width: 1240px;
       margin: var(--sp-xl) auto 0;
       padding: var(--sp-md) var(--sp-lg) var(--sp-lg);
       border-top: 1px solid var(--hairline);
@@ -911,6 +1141,12 @@
       letter-spacing: 0.8px;
       color: var(--muted);
     }
+    .footer .aurora-text {
+      background: var(--aurora);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
 
     /* ===================== 模态框 ===================== */
 
@@ -921,20 +1157,29 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: rgba(4, 8, 11, 0.78);
+      background: rgba(4, 5, 10, 0.8);
       padding: var(--sp-lg);
     }
     .modal-shell[hidden] { display: none; }
     .modal-card {
       width: min(560px, 100%);
       background: var(--surface);
-      border: 1px solid var(--hairline);
+      border: 1px solid rgba(125, 211, 252, 0.3);
+      border-radius: var(--r-lg);
       padding: var(--sp-lg);
       position: relative;
       max-height: 90vh;
       overflow: auto;
+      box-shadow: 0 0 0 1px rgba(125, 211, 252, 0.06), 0 32px 80px rgba(2, 6, 12, 0.7);
     }
-    .modal-card::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: var(--primary); opacity: 0.7; }
+    .modal-card::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 10%; right: 10%;
+      height: 1px;
+      background: var(--aurora);
+      opacity: 0.8;
+    }
     .modal-head {
       display: flex;
       justify-content: space-between;
@@ -946,10 +1191,10 @@
     .modal-secondary {
       width: auto;
       background: transparent;
-      color: var(--primary);
-      border: 1px solid rgba(34, 211, 238, 0.45);
-      border-radius: 3px;
-      padding: 6px 14px;
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 9999px;
+      padding: 6px 16px;
     }
     .modal-note { font-size: 12px; color: var(--muted); margin: 0 0 var(--sp-md); }
     .modal-form { display: grid; gap: var(--sp-md); }
@@ -964,15 +1209,25 @@
       background: var(--primary);
       color: var(--on-primary);
       border: none;
-      border-radius: 3px;
-      padding: 8px 18px;
-      box-shadow: 0 0 18px rgba(34, 211, 238, 0.25);
+      border-radius: 9999px;
+      padding: 8px 20px;
+      box-shadow: 0 0 40px rgba(52, 211, 153, 0.28);
+    }
+
+    /* ===================== 动效关停 ===================== */
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
     }
 
     /* ===================== 响应式 ===================== */
 
     @media (max-width: 1279px) {
-      .main-layout { grid-template-columns: minmax(0, 1fr) 300px; }
+      .main-layout { grid-template-columns: minmax(0, 1fr) 308px; }
     }
     @media (max-width: 1023px) {
       .main-layout { grid-template-columns: 1fr; }
@@ -982,83 +1237,100 @@
       .shell { padding: 0 var(--sp-md) var(--sp-md); }
       .nav-bar { flex-wrap: wrap; }
       .modal-row { grid-template-columns: 1fr; }
-      .reticle::before, .reticle::after,
-      .reticle > .brackets::before, .reticle > .brackets::after { display: none; }
-      .hero { border-top: 1px solid var(--primary); border-bottom: 1px solid var(--primary); }
       .agent-grid { grid-template-columns: 1fr; }
       .presence-kpis { grid-template-columns: 1fr; }
+      .hero-name { font-size: 24px; }
+      .ticker { display: none; }
     }
   </style>
 </head>
 <body>
-  <header class="nav-bar">
-    <span class="nav-live"><span class="nav-dot"></span><span id="navStateText">SYSTEM ONLINE</span></span>
-    <span class="nav-title">OPC Agent Console</span>
-    <span class="nav-spacer"></span>
-    <span class="chip" id="generatedAt">正在加载...</span>
-    <span class="chip" id="refreshAt">自动刷新</span>
-    <button type="button" class="catalog-cta" id="modelCatalogEntry" data-open-model-catalog data-state="empty">去接入模型</button>
-  </header>
-
-  <div class="shell">
-    <div id="notice" class="notice"></div>
-
-    <!-- 主控面板：reticle 签名时刻 + 点阵状态条 -->
-    <section class="panel hero reticle" id="heroPanel">
-      <i class="brackets" aria-hidden="true"></i>
-      <div class="dot-matrix" aria-hidden="true">
-        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-        <small>FLEET STATUS</small>
-      </div>
-      <div class="hero-body">
-        <div id="mainAgentHero"></div>
-
-        <div>
-          <div class="section-head">
-            <h2>当前协同小队</h2>
-            <div class="meta">Active Cluster</div>
-          </div>
-          <div class="metric-strip" id="stats"></div>
-          <div class="pulse-row" id="heroPulses"></div>
-        </div>
-      </div>
-    </section>
-
-    <section class="main-layout">
-      <div>
-        <article class="panel section">
-          <div class="section-head">
-            <h2>Agent 阵列</h2>
-            <div class="meta">Sub-Agent Fleet</div>
-          </div>
-          <div class="agent-grid" id="subAgents"></div>
-        </article>
-      </div>
-
-      <div class="col-events">
-        <article class="panel section">
-          <div class="section-head">
-            <h2>状态概览</h2>
-            <div class="meta">Fleet States</div>
-          </div>
-          <div class="status-board" id="statusOverview"></div>
-        </article>
-
-        <article class="panel section">
-          <div class="section-head">
-            <h2>活动流</h2>
-            <div class="meta">Recent Events</div>
-          </div>
-          <div class="event-list" id="events"></div>
-        </article>
-      </div>
-    </section>
+  <div class="aurora-stage" aria-hidden="true">
+    <div class="aurora-blob one"></div>
+    <div class="aurora-blob two"></div>
+    <div class="aurora-blob three"></div>
+    <div class="aurora-grid"></div>
   </div>
 
-  <footer class="footer">
-    <span>OPC TEAM · MULTI-AGENT CONSOLE</span>
-    <span>CYAN = LIVE · AMBER = ATTENTION · RED = FAILED</span>
-  </footer>
+  <div class="page">
+    <header class="shell">
+      <nav class="nav-bar">
+        <span class="badge-live" id="navLiveBadge">LIVE</span>
+        <span class="nav-clock" id="clock">--:--:--</span>
+        <span class="nav-title">OPC War Room</span>
+        <span class="nav-spacer"></span>
+        <span class="chip" id="generatedAt">正在加载...</span>
+        <span class="chip" id="refreshAt">自动刷新</span>
+        <button type="button" class="catalog-cta" id="modelCatalogEntry" data-open-model-catalog data-state="empty">去接入模型</button>
+      </nav>
+      <div class="ticker" aria-hidden="true">
+        <div class="ticker-track" id="tickerTrack">
+          <span class="ticker-item">OPC WAR ROOM ONLINE</span><span class="ticker-sep">///</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="shell">
+      <div id="notice" class="notice"></div>
+
+      <!-- 指挥大屏 -->
+      <section class="panel glass" id="heroPanel">
+        <div class="hero-topbar">
+          <span class="eyebrow">Command Deck</span>
+          <div class="hero-actions">
+            <span class="chip" id="fleetChip">FLEET</span>
+          </div>
+        </div>
+        <div class="hero-body">
+          <div id="mainAgentHero"></div>
+
+          <div>
+            <div class="section-head">
+              <h2>战力读数</h2>
+              <div class="meta">Fleet Readout</div>
+            </div>
+            <div class="metric-strip" id="stats"></div>
+            <div class="pulse-row" id="heroPulses"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="main-layout" style="margin-top: var(--sp-lg);">
+        <div>
+          <article class="panel section">
+            <div class="section-head">
+              <h2>微镜头阵列</h2>
+              <div class="meta">Live Feeds</div>
+            </div>
+            <div class="agent-grid" id="subAgents"></div>
+          </article>
+        </div>
+
+        <div class="col-events">
+          <article class="panel section">
+            <div class="section-head">
+              <h2>战力分布</h2>
+              <div class="meta">Fleet States</div>
+            </div>
+            <div class="status-board" id="statusOverview"></div>
+          </article>
+
+          <article class="panel section">
+            <div class="section-head">
+              <h2>作战日志</h2>
+              <div class="meta">Recent Events</div>
+            </div>
+            <div class="event-list" id="events"></div>
+          </article>
+        </div>
+      </section>
+    </div>
+
+    <footer class="footer">
+      <span>OPC TEAM · MULTI-AGENT WAR ROOM</span>
+      <span class="aurora-text">AURORA GREEN = RUN · SKY BLUE = INFO · AMBER = ATTENTION</span>
+    </footer>
+  </div>
 
   <div class="modal-shell" id="modelCatalogModal" hidden>
     <div class="modal-card">
@@ -1136,6 +1408,8 @@
     const modelCatalogFormEl = document.getElementById("modelCatalogForm");
     const heroPanelEl = document.getElementById("heroPanel");
     const heroPulsesEl = document.getElementById("heroPulses");
+    const tickerTrackEl = document.getElementById("tickerTrack");
+    const fleetChipEl = document.getElementById("fleetChip");
 
     let refreshTimer = null;
     let pauseRefresh = false;
@@ -1374,7 +1648,7 @@
       const rankDelta = Number(a.activation_rank || 99) - Number(b.activation_rank || 99);
       if (rankDelta !== 0) return rankDelta;
       const progressDelta = Number(b.progress || 0) - Number(a.progress || 0);
-      if (rankDelta !== 0 && progressDelta !== 0) return progressDelta;
+      if (progressDelta !== 0) return progressDelta;
       return String(a.agent_id || "").localeCompare(String(b.agent_id || ""));
     }
 
@@ -1389,25 +1663,67 @@
       `;
     }
 
-    // HUD 徽标：等宽缩写 + 进度边框，取代旧吉祥物系统
-    function sigilMarkup(agent, large = false) {
-      const progress = Math.max(0, Math.min(100, agent.progress || 0));
+    // 指挥大屏：雷达 + 梯队徽标
+    function heroMarkup(agent, summary) {
       return `
-        <div class="agent-sigil ${cls(agent.status)}${large ? " large" : ""}" style="--progress-value:${progress}%;" aria-hidden="true">
-          <span class="sigil-text">${esc(agentBadge(agent))}</span>
+        <div class="hero-id">
+          <div class="radar" aria-hidden="true">
+            <div class="cross-h"></div>
+            <div class="cross-v"></div>
+            <div class="sweep"></div>
+            <span class="blip" style="top:24%; left:62%;"></span>
+            <span class="blip b2" style="top:58%; left:30%;"></span>
+          </div>
+          <div class="hero-id-text">
+            <div class="meta">Commander · ${esc(agent.role || String(agent.agent_id || "").toUpperCase())}</div>
+            <h3 class="hero-name">${esc(agent.name || "小黑子")}</h3>
+            <div class="hero-role">CEO · 主控编排</div>
+            <div class="status ${cls(agent.status)}" style="margin-top:8px;">${esc(agent.status_label || agent.status)}</div>
+          </div>
         </div>
+        <div class="subline">${esc(normalizeLegacyCopy(agent.last_message || "暂无动态", summary))}</div>
+        <div class="presence-kpis">
+          <div class="presence-kpi">
+            <span>主控任务</span>
+            <strong>${esc(agent.current_task_title || "主控待命")}</strong>
+          </div>
+          <div class="presence-kpi">
+            <span>当前编组</span>
+            <strong>${esc(currentOrchestration(summary).headline || profilePillLabel(summary))}</strong>
+          </div>
+        </div>
+        <div class="presence-cluster-title">当前协同小队</div>
+        <div class="presence-cluster" id="presenceCluster"></div>
       `;
+    }
+
+    // 微镜头卡片：REC 点 + 扫描线 + 波形 + LIVE 语义
+    function waveClass(status) {
+      if (status === "running") return "";
+      if (status === "waiting" || status === "queued") return "wait";
+      if (status === "blocked") return "blocked";
+      if (status === "completed" || status === "done") return "done";
+      if (status === "offline") return "off";
+      return "idle";
+    }
+
+    function feedRecClass(status) {
+      if (status === "running") return "";
+      if (status === "blocked") return "warn";
+      if (status === "offline") return "off";
+      return "";
     }
 
     function renderStats(summary) {
       const states = summary.state_breakdown?.agents || {};
       const items = AGENT_STATUSES.map((status) => [
+        status,
         STATUS_LABELS[status] || status,
         states[status] ?? 0,
       ]);
-      items.push(["当前编组", profilePillLabel(summary)]);
-      document.getElementById("stats").innerHTML = items.map(([label, value]) => `
-        <div class="metric-pill">
+      items.push(["", "当前编组", profilePillLabel(summary)]);
+      document.getElementById("stats").innerHTML = items.map(([tone, label, value]) => `
+        <div class="metric-pill ${tone}${tone === "blocked" && Number(value) === 0 ? " zero" : ""}">
           <div class="metric-label">${esc(label)}</div>
           <span class="metric-value">${esc(String(value))}</span>
         </div>
@@ -1428,18 +1744,16 @@
         return;
       }
 
-      const profile = currentOrchestration(summary);
-
-      // 签名时刻：任一 sub-agent 阻塞，点阵翻琥珀、点从呼吸青变实心琥珀
       const fleetDegraded = (summary.agents || []).some((item) => !item.is_main_agent && item.status === "blocked");
-      heroPanelEl.classList.toggle("degraded", fleetDegraded);
-      const navStateText = document.getElementById("navStateText");
-      if (navStateText) {
-        navStateText.textContent = fleetDegraded ? "ATTENTION" : "SYSTEM ONLINE";
-        navStateText.style.color = fleetDegraded ? "var(--alert)" : "";
+      const navBadge = document.getElementById("navLiveBadge");
+      if (navBadge) {
+        navBadge.textContent = fleetDegraded ? "ATTENTION" : "LIVE";
+        navBadge.classList.toggle("amber", fleetDegraded);
       }
-      const navDot = document.querySelector(".nav-live .nav-dot");
-      if (navDot) navDot.classList.toggle("amber", fleetDegraded);
+      if (fleetChipEl) {
+        fleetChipEl.textContent = fleetDegraded ? "FLEET · DEGRADED" : "FLEET · NOMINAL";
+        fleetChipEl.style.color = fleetDegraded ? "var(--alert)" : "";
+      }
 
       heroPulsesEl.innerHTML = pulses.slice(0, 6).map((item) => `
         <div class="pulse-pill ${cls(item.status)}">
@@ -1448,37 +1762,14 @@
         </div>
       `).join("");
 
-      root.innerHTML = `
-        <div class="hero-id">
-          ${sigilMarkup(agent, true)}
-          <div class="hero-id-text">
-            <div class="meta">Main Agent · ${esc(agent.role || String(agent.agent_id || "").toUpperCase())}</div>
-            <h3 class="hero-name">${esc(agent.name || "小黑子")}</h3>
-            <div class="hero-role">CEO · 主控编排</div>
-          </div>
-          <div class="status ${cls(agent.status)}" style="margin-left:auto;">${esc(agent.status_label || agent.status)}</div>
-        </div>
-        <div class="subline">${esc(normalizeLegacyCopy(agent.last_message || "暂无动态", summary))}</div>
-        <div class="presence-kpis">
-          <div class="presence-kpi">
-            <span>主控任务</span>
-            <strong>${esc(agent.current_task_title || "主控待命")}</strong>
-          </div>
-          <div class="presence-kpi">
-            <span>当前编组</span>
-            <strong>${esc(profile.headline || profilePillLabel(summary))}</strong>
-          </div>
-        </div>
-        <div class="presence-cluster-title">当前协同小队</div>
-        <div class="presence-cluster">
-          ${clusterAgents.length ? clusterAgents.map((item) => presenceChipMarkup(item)).join("") : `
-            <div class="presence-chip idle">
-              <small>待命</small>
-              <strong>主控</strong>
-            </div>
-          `}
-        </div>
-      `;
+      root.innerHTML = heroMarkup(agent, summary);
+
+      const clusterEl = document.getElementById("presenceCluster");
+      if (clusterEl) {
+        clusterEl.innerHTML = clusterAgents.length
+          ? clusterAgents.map((item) => presenceChipMarkup(item)).join("")
+          : `<div class="presence-chip idle"><small>待命</small><strong>主控</strong></div>`;
+      }
     }
 
     function renderSubAgents(summary) {
@@ -1492,17 +1783,26 @@
         return;
       }
 
-      root.innerHTML = agents.map((agent) => `
-        <article class="agent-card">
+      root.innerHTML = agents.map((agent, index) => {
+        const tone = cls(agent.status);
+        return `
+        <article class="agent-card ${tone}">
+          <div class="scanline" aria-hidden="true"></div>
+          <div class="feed-bar">
+            <span class="feed-rec ${feedRecClass(tone)}">${esc(STATUS_LABELS[tone] || tone)}</span>
+            <span class="feed-id">FEED-${String(index + 1).padStart(2, "0")} · ${esc(agent.agent_id || "")}</span>
+          </div>
           <div class="agent-head">
-            ${sigilMarkup(agent)}
+            <div class="agent-sigil ${tone}" aria-hidden="true">
+              <span class="sigil-text">${esc(agentBadge(agent))}</span>
+            </div>
             <div style="min-width:0; flex:1;">
               <div class="agent-title">
                 <div style="min-width:0;">
                   <div class="meta">${esc(subAgentTrail(summary, agent))}</div>
                   <h3 class="agent-name">${esc(agent.name)}</h3>
                 </div>
-                <div class="status ${cls(agent.status)}">${esc(agent.status_label || agent.status)}</div>
+                <span class="wave ${waveClass(tone)}" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span>
               </div>
               <div class="subline">${esc(normalizeLegacyCopy(agent.last_message || "暂无动态", summary))}</div>
               <div class="progress"><span style="width:${Math.max(0, Math.min(100, agent.progress || 0))}%"></span></div>
@@ -1515,7 +1815,8 @@
             <div class="tiny-pill">更新 ${esc(formatTimeShort(agent.updated_at))}</div>
           </div>
         </article>
-      `).join("");
+      `;
+      }).join("");
     }
 
     function renderStatusOverview(summary) {
@@ -1586,6 +1887,8 @@
       const agentMap = Object.fromEntries((agents || []).map((agent) => [agent.agent_id, agent]));
       const filtered = (events || []).filter((event) => event.entity_type === "agent" && event.operation === "status");
 
+      renderTicker(filtered, agentMap);
+
       if (!filtered.length) {
         root.innerHTML = `<div class="empty">最近还没有新的状态变化。</div>`;
         return;
@@ -1618,6 +1921,28 @@
         </article>
       `;
       }).join("");
+    }
+
+    // 战况滚动条：最新事件循环滚动
+    function renderTicker(events, agentMap) {
+      if (!tickerTrackEl) return;
+      if (!events.length) {
+        tickerTrackEl.innerHTML = `
+          <span class="ticker-item">OPC WAR ROOM ONLINE</span><span class="ticker-sep">///</span>
+          <span class="ticker-item">ALL STATIONS NOMINAL</span><span class="ticker-sep">///</span>
+        `;
+        return;
+      }
+      const items = events.slice(0, 10).map((event) => {
+        const agent = agentMap[event.entity_id] || {};
+        const status = event.details?.status;
+        const tone = cls(status);
+        const toneClass = tone === "running" ? "up" : tone === "blocked" ? "warn" : tone === "waiting" ? "info" : "";
+        const time = formatTimeShort(event.timestamp);
+        return `<span class="ticker-item"><strong>${esc(agent.name || event.entity_id || "-")}</strong> ▸ <span class="${toneClass}">${esc(STATUS_LABELS[status] || status || "更新")}</span> ▸ ${esc(time)}</span><span class="ticker-sep">///</span>`;
+      }).join("");
+      // 重复两份让 marquee 平移 -50% 时无缝循环
+      tickerTrackEl.innerHTML = items + items;
     }
 
     function render(summary) {
@@ -1670,6 +1995,17 @@
         refreshTimer = setTimeout(refresh, 10000);
       }
     }
+
+    // 指挥室时钟，等宽字体保证秒位跳动不抖
+    function tickClock() {
+      const clockEl = document.getElementById("clock");
+      if (!clockEl) return;
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      clockEl.textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+    }
+    tickClock();
+    setInterval(tickClock, 1000);
 
     modelCatalogFormEl?.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -1726,8 +2062,6 @@
       const modelSwitch = event.target.closest(".model-switch");
       if (modelSwitch) {
         // 用户点击了下拉菜单，暂停自动刷新；菜单（或模态框）关掉后才恢复。
-        // 之前写死 5 秒恢复且定时器句柄不跟踪，菜单停留超过 5 秒会被
-        // 全量 innerHTML 重建冲掉，选择直接丢失；多次点击还会堆叠定时器。
         setRefreshPaused(true);
         clearTimeout(menuResumeTimer);
         const resumeWhenClosed = () => {
