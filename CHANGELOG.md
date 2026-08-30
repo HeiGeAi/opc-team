@@ -2,6 +2,36 @@
 
 所有显著变更按版本记录。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)。
 
+## [4.8.2] — 2026-08-30
+
+### 全面安全加固 + 极光作战室看板 + 作战台
+
+一轮完整的安全审计与功能升级：2 个 P0、8 个 P1 全部修复并配回归测试（93 → 111 条），看板从状态墙升级为可操作的作战台。
+
+#### Security
+
+- **持久化全程原子写**（临时文件 + fsync + os.replace）：进程崩溃不再留半截 JSON，序列化失败保留旧文件；预置 symlink 不再被写穿透
+- **ID 计数器自愈**：计数器文件丢失/损坏时按现有实体恢复序号（兼容 `T001_D001` 复合键与 sqlite 后端），不再回退重号覆盖旧记录
+- **task-id 全线白名单校验** + 存储键 containment 检查：路径穿越与任意位置落锁文件被拦截（decision_log 原有校验推广到 task_flow / risk_score / memory_sync / agent_ops / agent_catalog）
+- **dashboard 写接口 CSRF 防护**：校验 Content-Type / Host / Origin，`text/plain` 跨域简单请求不能再驱动本机看板；`preset.id` 转义堵存储 XSS
+- **决策 / 风险 / 记忆读写加锁**：并发 CLI 不再互相覆盖丢更新
+- **sqlite LIKE 通配符转义**：`_` 和 `%` 不再跨任务匹配，双后端行为一致
+- **check_sla 走状态机白名单**：assessed 等状态不再被绕过强升 escalated
+- readonly_mode 真正拦截 config 写入；agent_ops 读路径不再自愈写配置
+
+#### Added
+
+- **作战台**（dashboard 四 tab）：任务看板（建任务 / 定级 / 按状态机白名单流转 / 进度上报）、决策履历（假设验证 / 证伪带重审告警 / 结果回填）、风险台账（高危告警条 / 状态更新）、作战周报（7/14/30 天 Markdown，可下载 / 复制，CLI 同款 `dashboard.py report`）
+- **SLA 自动巡检**：serve 模式内置 60s 后台巡检，超期任务走状态机白名单自动升级（`features.sla_patrol_enabled` 可关）
+- **作战日志明细**：日志卡片点开看完整字段与原始 JSON；`GET /api/events` 拉全量，弹窗内关键词搜索 + 操作类型筛选
+- **模型菜单内置「宿主默认模型」**：未接入自定义模型也能查看与切换，Agent 本体即默认路由
+- 后端任务 / 决策 / 风险写接口（`/api/tasks/*`、`/api/decisions/*`、`/api/risks/*`），前端全部消费
+
+#### Changed
+
+- 看板视觉体系升级为 **aurora-mesh 极光作战室**（HeiGe·Design）：午夜黑 + 青绿→天蓝极光、雷达扫描指挥大屏、21 角色卡通形象（heige-image 生成）、微镜头监视画面（扫描线 + 状态波形）、战况滚动条、舰队降级 ATTENTION 联动；全部动效走 transform/opacity 并尊重 `prefers-reduced-motion`
+- 状态概览补齐 6 种 agent 状态（此前 blocked / completed 缺失导致占比合计不足 100%）；模型下拉不再被自动刷新冲掉；`fetch` 检查 response.ok；测试 93 → 111 条
+
 ## [4.8.1] — 2026-07-31
 
 ### 安装器隔离与版本一致性修复
