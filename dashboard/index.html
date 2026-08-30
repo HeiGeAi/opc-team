@@ -1568,12 +1568,14 @@
     }
 
     function modelMenuSections(summary) {
+      // 路由方式（宿主默认模型 = 当前 Agent 本体）常驻菜单，未接入自定义
+      // 模型也能用；接入了再追加自定义模型分组。
+      const sections = [{ key: "route", title: "路由方式", options: MODEL_ROUTE_OPTIONS }];
       const customOptions = customModelOptions(summary);
-      if (!customOptions.length) return [];
-      return [
-        { key: "route", title: "路由方式", options: MODEL_ROUTE_OPTIONS },
-        { key: "custom", title: "已接入模型", options: customOptions }
-      ];
+      if (customOptions.length) {
+        sections.push({ key: "custom", title: "已接入模型", options: customOptions });
+      }
+      return sections;
     }
 
     function findModelOption(summary, presetId) {
@@ -1593,25 +1595,13 @@
     function modelSwitcherMarkup(agent, summary) {
       const sections = modelMenuSections(summary);
       const label = esc(compactModelLabel(agent.effective_model?.display));
-      if (!sections.length) {
-        return `
-          <div class="model-switch static">
-            <div class="model-chip" title="暂无已接入的自定义模型">
-              <span class="model-summary-copy">模型 ${label}</span>
-              <span class="model-chip-actions">
-                <small>未接入 API</small>
-                <button type="button" class="model-link-btn" data-open-model-catalog>去接入</button>
-              </span>
-            </div>
-          </div>
-        `;
-      }
+      const hasCustom = sections.some((section) => section.key === "custom");
 
       return `
         <details class="model-switch">
           <summary title="点击切换大模型">
             <span class="model-summary-copy">模型 ${label}</span>
-            <span class="model-summary-state">可切换</span>
+            <span class="model-summary-state">${hasCustom ? "可切换" : "默认本体"}</span>
           </summary>
           <div class="model-panel">
             ${sections.map((section) => `
@@ -1631,7 +1621,7 @@
               </div>
             `).join("")}
             <div class="model-panel-actions">
-              <button type="button" class="model-link-btn secondary" data-open-model-catalog>接入新模型</button>
+              <button type="button" class="model-link-btn secondary" data-open-model-catalog>${hasCustom ? "接入新模型" : "接入自定义模型"}</button>
             </div>
           </div>
         </details>
@@ -1881,8 +1871,8 @@
       const importantProfile = orchestration.profiles?.important || {};
       const fullProfile = orchestration.profiles?.full || {};
       const routeCopy = customCount
-        ? `当前已接入 ${customCount} 个自定义模型。点击下方入口可以继续新增；角色卡里的模型标签也已经开放切换。`
-        : "当前还没有接入任何自定义模型。先点下方入口补充 provider 和模型名，接入后角色卡才会开放切换。";
+        ? `当前已接入 ${customCount} 个自定义模型，可在角色卡菜单里自由切换。`
+        : "当前还没有接入自定义模型，所有角色默认使用当前 Agent 本体（宿主默认模型）。点下方入口或角色卡里的「接入自定义模型」随时补充。";
       const orchestrationCopy = currentProfile.focus_task_title
         ? `当前按 ${currentProfile.label || "日常常驻"} 编组运行，焦点任务是 ${currentProfile.focus_task_title}。`
         : `当前没有高强度任务，保持 ${currentProfile.label || "日常常驻"} 编组待命。`;
