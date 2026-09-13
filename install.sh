@@ -314,6 +314,11 @@ install_for_platform() {
             if [ -z "$AGENT_ID" ]; then
                 AGENT_ID="default"
             fi
+            # 路径成分白名单，与 Python 侧 VALID_ID_PATTERN 口径一致，防路径穿越
+            if [[ ! "$AGENT_ID" =~ ^[A-Za-z0-9_-]+$ ]]; then
+                echo_error "agent ID 只允许字母、数字、下划线和连字符: $AGENT_ID"
+                exit 1
+            fi
             SKILL_DIR="$HOME/.openclaw/workspace-$AGENT_ID/skills/opc-team"
             mkdir -p "$SKILL_DIR"
             mkdir -p "$SKILL_DIR/tools"
