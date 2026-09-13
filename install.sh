@@ -242,14 +242,18 @@ setup_env() {
 
     OPC_HOME="$SCRIPT_DIR"
 
-    # 检测 shell 类型
-    if [ -n "$BASH_VERSION" ]; then
-        SHELL_RC="$HOME/.bashrc"
-    elif [ -n "$ZSH_VERSION" ]; then
-        SHELL_RC="$HOME/.zshrc"
-    else
-        SHELL_RC="$HOME/.profile"
-    fi
+    # 检测登录 shell（shebang 固定 bash，$BASH_VERSION 恒为真，须看 $SHELL）
+    case "$(basename "${SHELL:-}")" in
+        zsh)
+            SHELL_RC="$HOME/.zshrc"
+            ;;
+        bash)
+            SHELL_RC="$HOME/.bashrc"
+            ;;
+        *)
+            SHELL_RC="$HOME/.profile"
+            ;;
+    esac
 
     # 检查是否已经设置
     if grep -q "OPC_HOME" "$SHELL_RC" 2>/dev/null; then
