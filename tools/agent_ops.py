@@ -930,6 +930,9 @@ def update_agent_status(
     if status not in AGENT_STATUSES:
         emit_error(f"无效状态: {status}，必须是 {', '.join(AGENT_STATUSES)}")
 
+    if progress is not None and not 0 <= progress <= 100:
+        emit_error(f"progress 必须在 0-100 之间，收到: {progress}")
+
     if not require_writable("更新 agent 状态"):
         return {}
 
