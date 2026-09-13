@@ -331,7 +331,12 @@ def build_weekly_report(days: int = 7) -> str:
     active_states = {"created", "assessed", "in_strategy", "in_execution", "in_debate", "blocked", "escalated"}
     completed = [t for t in tasks if t.get("state") == "completed" and _in_window(t)]
     in_progress = [t for t in tasks if t.get("state") in active_states]
-    overdue = [t for t in tasks if t.get("sla_status") not in (None, "正常") and t.get("state") in active_states]
+    overdue = [t for t in tasks if _task_sla_status(t) not in ("正常", "未定级", "未知") and t.get("state") in active_states]
+    decisions_by_task: Dict[str, int] = {}
+    for d in decisions:
+        tid = d.get("task_id")
+        if tid:
+            decisions_by_task[tid] = decisions_by_task.get(tid, 0) + 1
     week_decisions = [d for d in decisions if _in_window(d)]
     high_risks = [r for r in risks if (r.get("level") or 0) >= 4 and r.get("status") != "已缓解"]
 
@@ -351,7 +356,7 @@ def build_weekly_report(days: int = 7) -> str:
     lines.append("## 二、本周完成任务")
     if completed:
         for task in completed:
-            lines.append(f"- **{task.get('task_id')} {task.get('title')}**（{task.get('level') or '未定级'}，决策 {task.get('decision_count', 0)} 条）")
+            lines.append(f"- **{task.get('task_id')} {task.get('title')}**（{task.get('level') or '未定级'}，决策 {decisions_by_task.get(task.get('task_id'), 0)} 条）")
     else:
         lines.append("- 本周无完成任务")
     lines.append("")
@@ -396,7 +401,7 @@ def build_weekly_report(days: int = 7) -> str:
     lines.append("## 六、需要关注的信号")
     signals = []
     if overdue:
-        signals.extend(f"任务 {t.get('task_id')} {t.get('title')} SLA {t.get('sla_status')}" for t in overdue)
+        signals.extend(f"任务 {t.get('task_id')} {t.get('title')} SLA {_task_sla_status(t)}" for t in overdue)
     if high_risks:
         signals.extend(f"高危风险未缓解：{r.get('risk_id')} {r.get('name')}" for r in high_risks)
     falsified = [
