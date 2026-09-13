@@ -1102,15 +1102,25 @@ def find_agent_id_by_actor(actor: Optional[str]) -> Optional[str]:
 
     actor_text = actor.strip().lower()
     aliases = _agent_aliases(strict=True)
-    for agent in list_agents():
-        candidates = [
+    agents = list_agents()
+
+    def _candidates(agent):
+        return [
             agent["agent_id"],
             agent.get("name", ""),
             agent.get("role", "")
         ] + aliases.get(agent["agent_id"], [])
-        for candidate in candidates:
+
+    # 先全等匹配，全部落空再做子串兜底，避免短 id / alias 误伤
+    for agent in agents:
+        for candidate in _candidates(agent):
             candidate_text = str(candidate).strip().lower()
-            if candidate_text and (actor_text == candidate_text or candidate_text in actor_text):
+            if candidate_text and actor_text == candidate_text:
+                return agent["agent_id"]
+    for agent in agents:
+        for candidate in _candidates(agent):
+            candidate_text = str(candidate).strip().lower()
+            if candidate_text and candidate_text in actor_text:
                 return agent["agent_id"]
     return None
 
