@@ -226,6 +226,8 @@ python3 tools/agent_ops.py dispatch \
 python3 tools/dashboard.py serve
 ```
 
+> **安全提示**：看板无任何认证，Host/Origin 校验只是防浏览器跨站的纵深兜底。务必将 dashboard.host 保持回环地址（127.0.0.1/localhost/::1），不要绑定 0.0.0.0 或局域网地址，否则同网段任何机器都能调用全部写接口（建任务、改状态、改模型路由）。确需远程访问时，serve 需显式加 `--allow-remote`，并自行在前面挡一层认证（如反向代理 + Basic Auth）。
+
 ---
 
 ### 6. API 调用（Function Calling）

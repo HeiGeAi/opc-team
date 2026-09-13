@@ -908,6 +908,7 @@ def main():
     serve_parser = subparsers.add_parser("serve", help="启动本地看板服务")
     serve_parser.add_argument("--host", help="监听地址")
     serve_parser.add_argument("--port", type=int, help="监听端口")
+    serve_parser.add_argument("--allow-remote", action="store_true", help="确认绑定非回环地址（看板无认证，慎用）")
 
     report_parser = subparsers.add_parser("report", help="生成作战周报 Markdown")
     report_parser.add_argument("--days", type=int, default=7, help="统计周期天数（默认 7）")
@@ -931,8 +932,15 @@ def main():
             "generated_at": datetime.now().isoformat()
         }, ensure_ascii=False))
     elif args.command == "serve":
+        host = args.host or config.get("dashboard.host", "127.0.0.1")
+        if host not in ("127.0.0.1", "localhost", "::1") and not args.allow_remote:
+            print(json.dumps({
+                "success": False,
+                "error": f"看板无认证，绑定非回环地址 {host} 会把全部写接口（建任务、改状态、改模型路由）暴露给网络；确认要这样做请显式加 --allow-remote"
+            }, ensure_ascii=False))
+            raise SystemExit(2)
         serve_dashboard(
-            host=args.host or config.get("dashboard.host", "127.0.0.1"),
+            host=host,
             port=args.port or int(config.get("dashboard.port", 8765))
         )
     elif args.command == "report":
