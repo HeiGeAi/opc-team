@@ -528,7 +528,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
     def _read_json(self) -> Dict:
         content_type = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-        if content_type and content_type != "application/json":
+        if content_type != "application/json":
             self._send_json({"success": False, "error": "content-type must be application/json"}, status=415)
             raise ValueError("bad content-type")
 
