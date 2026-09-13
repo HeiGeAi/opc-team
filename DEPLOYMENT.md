@@ -212,6 +212,8 @@ python3 tools/agent_ops.py set-model \
   --model gpt-4.1 \
   --api-key-env OPENAI_API_KEY
 
+> **凭证安全**：API 凭证只通过 --api-key-env 引用环境变量名，不要把 `{"Authorization": "Bearer sk-..."}` 这类凭证写进自定义 headers，避免明文落进配置文件。
+
 # 由 CEO 主 agent 派发 sub-agent 任务
 python3 tools/agent_ops.py dispatch \
   --from-agent ceo \

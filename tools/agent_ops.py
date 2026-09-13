@@ -1212,7 +1212,11 @@ def set_default_model(
     if source == "custom_api":
         _register_custom_model(model_config)
     get_config().set("agent_defaults.model", model_config)
-    log_operation("set_default_model", "default", "agent", model_config)
+    # 日志脱敏：headers 可能携带 Authorization 等凭证，只记录键名不记值
+    log_config = dict(model_config)
+    if log_config.get("headers"):
+        log_config["headers"] = {key: "***" for key in log_config["headers"]}
+    log_operation("set_default_model", "default", "agent", log_config)
     return model_config
 
 
