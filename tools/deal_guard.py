@@ -130,7 +130,7 @@ def scan_text(text: str, active_fronts: int = 0):
             })
 
     # 线程挤兑：不看客户文本，看主控手上同时开的战线数
-    if active_fronts >= 2:
+    if active_fronts > 2:
         findings.append({
             "id": "thread_contention",
             "name": "线程挤兑",
