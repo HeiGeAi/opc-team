@@ -1221,6 +1221,8 @@ def set_default_model(
 
 
 def switch_agent_pack(pack: str) -> Dict:
+    if not require_writable("切换角色 pack"):
+        return {}
     available_packs = list_agent_packs()
     selected_pack = resolve_pack(pack)
     if selected_pack not in available_packs:
