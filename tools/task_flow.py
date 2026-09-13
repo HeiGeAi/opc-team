@@ -141,14 +141,17 @@ def assess_task(task_id: str, level: str, reason: str, agent_profile: str = None
         if not require_writable("任务定级"):
             return
 
-        # 标准化 level 格式
+        # 标准化 level 格式；非法定级直接拒绝，避免落库后 SLA 检查静默失效
         level_map = {
             "L1": TaskLevel.L1.value,
             "L2": TaskLevel.L2.value,
             "L3": TaskLevel.L3.value,
             "L4": TaskLevel.L4.value,
         }
-        task["level"] = level_map.get(level, level)
+        if level not in level_map:
+            emit_error(f"非法定级 {level}，可选值：{', '.join(level_map)}")
+            return
+        task["level"] = level_map[level]
         task["state"] = TaskState.ASSESSED.value
         task["updated_at"] = datetime.now().isoformat()
         task["assessment_reason"] = reason
