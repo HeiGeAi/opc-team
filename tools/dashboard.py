@@ -533,6 +533,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
             raise ValueError("bad content-type")
 
         length = int(self.headers.get("Content-Length", "0") or 0)
+        if length > 1_000_000:
+            self._send_json({"success": False, "error": "request body too large"}, status=413)
+            raise ValueError("body too large")
         raw = self.rfile.read(length) if length > 0 else b"{}"
         if not raw:
             return {}
