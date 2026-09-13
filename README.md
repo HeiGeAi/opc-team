@@ -3,7 +3,7 @@
 ![OPC Team agent ops hero](./assets/opc-team-hero.png)
 
 [![CI](https://github.com/HeiGeAi/opc-team/actions/workflows/ci.yml/badge.svg)](https://github.com/HeiGeAi/opc-team/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-v4.8.2-111827.svg)](./README.md)
+[![Version](https://img.shields.io/badge/version-v4.8.3-111827.svg)](./README.md)
 [![Python](https://img.shields.io/badge/python-3.9%2B-3776AB.svg?logo=python&logoColor=white)](./pyproject.toml)
 [![Platforms](https://img.shields.io/badge/platform-Claude%20Code%20%7C%20OpenClaw%20%7C%20Cursor%20%7C%20Windsurf%20%7C%20API-0F766E.svg)](./DEPLOYMENT.md)
 [![License](https://img.shields.io/badge/license-MIT-059669.svg)](./LICENSE)
@@ -44,7 +44,7 @@
 - **Config + Storage**：支持平台适配、路径配置、文件存储和 SQLite 存储。
 - **Agent Catalog**：把内置角色定义放到 `agents/*.md` 或 `agents/<pack>/*.md`，用统一 schema + lint 管理角色层。
 - **21-Role Bench**：default pack 内置 21 个可编排角色，覆盖策略、研究、红队验证、产品、体验、增长、技术、运维、数据、财务、法务、客户成功等链路。
-- **Deal Guard**：`tools/deal_guard.py`（`opc dealguard`）接单预检器，把资深 OPC 从业者的踩坑经验做成确定性探测器，接单/报价前秒扫画饼白嫖、无预付款、触碰红线、合规雷区、许愿机需求、项目制黑洞、线程挤兑等致命模式，命中即给规则和修复动作。
+- **Deal Guard**：`tools/deal_guard.py`（`opc dealguard`）接单预检器，把资深 OPC 从业者的踩坑经验做成确定性探测器，接单/报价前秒扫画饼白嫖、无预付款、触碰红线、合规雷区、许愿机需求、项目制黑洞、线程挤兑等致命模式，命中即给规则和修复动作。已知局限：规则库为硬编码中文信号词，谐音、拼音、英文等变体话术会漏检，它是接单前的确定性预检，不构成完整风控。
 - **Red Team Gate**：新增 `redteam` 红队诤友角色，作为 L3/L4 决策的独立反驳闸门，专杀「看似合理其实错」的结论，补上传统角色表缺失的独立验证席位。
 - **Role Packs**：支持把默认角色集复制成新 pack，并在运行时切换不同角色包。
 - **Main/Sub Orchestration**：内置 `CEO主Agent -> sub-agent` 的主从编排结构，支持主 agent 派发子任务。

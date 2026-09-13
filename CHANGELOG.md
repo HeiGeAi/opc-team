@@ -2,6 +2,31 @@
 
 所有显著变更按版本记录。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)。
 
+## [4.8.3] — 2026-09-13
+
+### 外部审计修复轮
+
+#### Fixed
+
+- 作战周报「超期在办 / 决策计数」改从原始任务与决策数据实时计算，修复恒为 0 与「各战线正常」误报
+- 看板 `_read_json` 加 1MB Content-Length 上限（413）并强制校验 Content-Type 为 application/json（415），堵住无认证看板的 DoS 与纵深防御缺口
+- `/api/tasks/assess` 对 level 做白名单校验，非法定级拒绝落库，CLI 与 API 行为一致
+- `switch-pack` 只读模式下返回 JSON 错误而非 Python traceback
+- `update_agent_status` 校验 progress 必须在 0-100 之间
+- `find_agent_id_by_actor` 全等匹配优先、子串匹配仅作兜底，修复短 id / alias 误匹配写错 agent 卡片
+- 线程挤兑规则阈值改为 >2，与规则文案「同时主攻≤2 条」口径一致
+
+#### Security
+
+- 看板绑定非回环地址需显式 `--allow-remote`，DEPLOYMENT 补无认证暴露警告
+- `set_default_model` 操作日志对 headers 脱敏，文档明确凭证只走 api_key_env
+- `install.sh` 校验 AGENT_ID 白名单（`^[A-Za-z0-9_-]+$`），防路径穿越；拷贝 dashboard 资产改用 `cp -R`
+
+#### Changed
+
+- `install.sh` 按登录 shell（$SHELL）选择 rc 文件，zsh 用户正确写入 ~/.zshrc
+- README 补 Deal Guard 已知局限说明（硬编码中文信号词，变体话术会漏检）
+
 ## [4.8.2] — 2026-08-30
 
 ### 全面安全加固 + 极光作战室看板 + 作战台

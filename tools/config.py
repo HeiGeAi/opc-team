@@ -68,7 +68,7 @@ class Config:
         读路径（get/info 等）不产生副作用；只有显式 init/set 才写 config.json。
         """
         default = {
-            "version": "4.8.2",
+            "version": "4.8.3",
             "platform": "generic",  # generic / claude_code / openclaw / cursor / api
             "paths": {
                 "data_dir": str(Path.cwd() / "data"),
