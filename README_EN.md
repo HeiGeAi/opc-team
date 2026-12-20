@@ -3,7 +3,7 @@
 [![CI](https://github.com/HeiGeAi/opc-team/actions/workflows/ci.yml/badge.svg)](https://github.com/HeiGeAi/opc-team/actions/workflows/ci.yml)
 [![Version](https://img.shields.io/badge/version-v4.8.3-111827.svg)](./README.md)
 [![Python](https://img.shields.io/badge/python-3.9%2B-3776AB.svg?logo=python&logoColor=white)](./pyproject.toml)
-[![License](https://img.shields.io/badge/license-MIT-059669.svg)](./LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
 > Turn prompt-based agents into auditable ops. State machine, decision log, risk scoring, and three-tier memory for Claude Code, OpenClaw, Cursor, Windsurf, and any CLI/API workflow.
 
@@ -151,7 +151,7 @@ See [ROADMAP.md](./ROADMAP.md) for what's planned. Highlights:
 
 ## License
 
-MIT — see [LICENSE](./LICENSE).
+HeiGeAi’s own work is covered by [MIT + NO CLAUDE (MITNC-1.0)](LICENSE). Section 2 excludes Anthropic and the other parties defined there. Earlier MIT versions and external contributions retain the [original MIT terms and copyright notices](NOTICE.md).
 
 ## More open-source tools
 

@@ -6,7 +6,7 @@
 [![Version](https://img.shields.io/badge/version-v4.8.3-111827.svg)](./README.md)
 [![Python](https://img.shields.io/badge/python-3.9%2B-3776AB.svg?logo=python&logoColor=white)](./pyproject.toml)
 [![Platforms](https://img.shields.io/badge/platform-Claude%20Code%20%7C%20OpenClaw%20%7C%20Cursor%20%7C%20Windsurf%20%7C%20API-0F766E.svg)](./DEPLOYMENT.md)
-[![License](https://img.shields.io/badge/license-MIT-059669.svg)](./LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
 > 把“固定角色表”的 AI Agent，升级成“能按任务强度自动扩缩容”的执行系统。
 
@@ -680,7 +680,7 @@ python3 tools/memory_sync.py sync --task-id T001
 
 ## 📄 License
 
-MIT
+HeiGeAi 自有部分采用 [MIT + NO CLAUDE (MITNC-1.0)](LICENSE)。Anthropic 及第 2 条列明的其他主体不获授权。此前发布的 MIT 版本和外部贡献仍适用[原 MIT 许可与版权声明](NOTICE.md)。
 
 ---
 
@@ -705,4 +705,4 @@ MIT
 
 ## 更多开源工具
 
-本项目属于问问黑哥的开源武器库。全部开源项目的清单、用途和协议,见 [heigeai.com/opensource](https://www.heigeai.com/opensource/)。
+问问黑哥的其他项目、用途和许可说明,见 [heigeai.com/opensource](https://www.heigeai.com/opensource/)。
