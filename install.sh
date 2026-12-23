@@ -46,11 +46,12 @@ write_adapted_skill() {
 
     python3 - "$SCRIPT_DIR/SKILL.md" "$output_file" "$config_path" "$tool_prefix" <<'PY'
 from pathlib import Path
+import shlex
 import sys
 
 src, dst, config_path, tool_prefix = sys.argv[1:5]
 text = Path(src).read_text(encoding="utf-8")
-text = text.replace("python3 tools/", f"OPC_CONFIG={config_path} python3 {tool_prefix}/")
+text = text.replace("python3 tools/", f"OPC_CONFIG={shlex.quote(config_path)} python3 {shlex.quote(tool_prefix)}/")
 Path(dst).write_text(text, encoding="utf-8")
 PY
 }
@@ -294,8 +295,8 @@ install_for_platform() {
             )
             write_adapted_skill \
                 "$SKILL_DIR/SKILL.md" \
-                "$(printf '%q' "$SKILL_DIR/config.json")" \
-                "$(printf '%q' "$SKILL_DIR/tools")"
+                "$SKILL_DIR/config.json" \
+                "$SKILL_DIR/tools"
             echo_success "已安装到 $SKILL_DIR"
             echo_info "重启 Claude Code 后即可使用"
             ;;
@@ -338,8 +339,8 @@ install_for_platform() {
             )
             write_adapted_skill \
                 "$SKILL_DIR/SKILL.md" \
-                "$(printf '%q' "$SKILL_DIR/config.json")" \
-                "$(printf '%q' "$SKILL_DIR/tools")"
+                "$SKILL_DIR/config.json" \
+                "$SKILL_DIR/tools"
             echo_success "已安装到 $SKILL_DIR"
             echo_info "Agent ID: $AGENT_ID"
             ;;

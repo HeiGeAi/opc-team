@@ -14,7 +14,13 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        python-version: ["3.9", "3.11", "3.12"]
+        python-version: ["3.11", "3.12"]
+        # Test the declared minimum on images with matching CPython 3.9 x64 builds.
+        include:
+          - os: ubuntu-24.04
+            python-version: "3.9"
+          - os: macos-15-intel
+            python-version: "3.9"
     steps:
       - uses: actions/checkout@v4
 
